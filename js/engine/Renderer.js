@@ -66,6 +66,7 @@ export class Renderer {
       this.#drawShip(ctx, ship, ship === selectedShip);
     }
 
+    this.#drawCollisionAlerts(ctx, harbor.collisionAlerts);
     this.#drawZoneLegend(ctx);
   }
 
@@ -620,6 +621,33 @@ export class Renderer {
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w * Math.max(0, Math.min(1, progress)), h);
+    ctx.restore();
+  }
+
+  #drawCollisionAlerts(ctx, alerts) {
+    if (!alerts || alerts.length === 0) return;
+    ctx.save();
+    for (const alert of alerts) {
+      const progress = 1 - alert.ttl / alert.maxTtl;
+      const alpha = Math.max(0, alert.ttl / alert.maxTtl);
+      const isCollision = alert.severity === 'COLLISION';
+      const radius = 16 + progress * (isCollision ? 34 : 24);
+
+      ctx.strokeStyle = isCollision
+        ? `rgba(239, 68, 68, ${alpha})`
+        : `rgba(245, 158, 11, ${alpha})`;
+      ctx.lineWidth = isCollision ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(alert.x, alert.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = isCollision
+        ? `rgba(254, 202, 202, ${alpha})`
+        : `rgba(253, 230, 138, ${alpha})`;
+      ctx.font = '800 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isCollision ? 'COLLISION!' : 'NEAR MISS', alert.x, alert.y - radius - 4);
+    }
     ctx.restore();
   }
 

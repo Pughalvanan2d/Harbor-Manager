@@ -8,12 +8,29 @@ export class Harbor {
     this.berths = levelConfig.berths.map((b) => new Berth(b));
     this.ships = [];
 
+    // Simulation state & metrics (strictly separated from rendering)
+    this.reputation = 100;
+    this.funds = levelConfig.startingFunds;
+    this.shiftSeconds = 0;
+
     this.spawnTimer = 1.2; // Spawn first ship quickly
     this.totalSpawned = 0;
     this.shipsCleared = 0;
     this.shipsFailed = 0;
+    this.totalCargoUnloaded = 0;
+    this.nearMissCount = 0;
+    this.collisionCount = 0;
 
+    this.collisionAlerts = [];
     this.events = [];
+  }
+
+  get isComplete() {
+    return this.shipsCleared >= this.level.targetShips && this.reputation > 0;
+  }
+
+  get isGameOver() {
+    return this.reputation <= 0;
   }
 
   updateLayout(canvasWidth, canvasHeight) {
@@ -24,13 +41,20 @@ export class Harbor {
 
   update(dt, canvasWidth, canvasHeight) {
     this.events.length = 0;
+    this.shiftSeconds += dt;
     this.updateLayout(canvasWidth, canvasHeight);
 
+    // 1. Update cranes & track placed cargo containers
     for (const berth of this.berths) {
+      const prevPlaced = berth.crane.placedContainers;
       berth.crane.update(dt);
+      const deltaPlaced = berth.crane.placedContainers - prevPlaced;
+      if (deltaPlaced > 0) {
+        this.totalCargoUnloaded += deltaPlaced;
+      }
     }
 
-    // Spawn ships up to targetShips + buffer if needed, respecting concurrency cap
+    // 2. Update spawn timer & spawn incoming vessels up to level target
     const activeShips = this.ships.filter(
       (s) => s.state !== SHIP_STATES.CLEARED && s.state !== SHIP_STATES.FAILED
     );
@@ -46,12 +70,14 @@ export class Harbor {
       }
     }
 
-    // Update all ships
+    // 3. Update ships (routes, patience timers, docking, cargo operations)
     for (const ship of this.ships) {
       ship.update(dt, canvasWidth, canvasHeight, this.level.currentDrift);
 
       if (ship.state === SHIP_STATES.CLEARED) {
         this.shipsCleared += 1;
+        this.funds += ship.type.reward;
+        this.reputation = Math.min(100, this.reputation + 2);
         this.events.push({
           type: 'SHIP_CLEARED',
           ship,
@@ -59,6 +85,7 @@ export class Harbor {
         });
       } else if (ship.state === SHIP_STATES.FAILED) {
         this.shipsFailed += 1;
+        this.reputation = Math.max(0, this.reputation - ship.type.penalty);
         this.events.push({
           type: 'SHIP_FAILED',
           ship,
@@ -67,10 +94,11 @@ export class Harbor {
       }
     }
 
-    // Hard-mode traffic proximity check between moving vessels
+    // 4. Update traffic collisions, near-misses, and alert timers
+    this.#updateCollisionAlerts(dt);
     this.#checkTrafficCollisions();
 
-    // Remove finished ships
+    // 5. Prune finished ships
     this.ships = this.ships.filter(
       (s) => s.state !== SHIP_STATES.CLEARED && s.state !== SHIP_STATES.FAILED
     );
@@ -81,7 +109,6 @@ export class Harbor {
     const typeKey = allowed[Math.floor(Math.random() * allowed.length)];
     const typeConfig = SHIP_TYPES[typeKey];
 
-    // Pick a designated target berth/destination for this vessel
     const destination =
       this.berths[Math.floor(Math.random() * this.berths.length)] || null;
 
@@ -108,6 +135,13 @@ export class Harbor {
     this.totalSpawned += 1;
   }
 
+  #updateCollisionAlerts(dt) {
+    for (const alert of this.collisionAlerts) {
+      alert.ttl -= dt;
+    }
+    this.collisionAlerts = this.collisionAlerts.filter((a) => a.ttl > 0);
+  }
+
   #checkTrafficCollisions() {
     for (let i = 0; i < this.ships.length; i++) {
       const a = this.ships[i];
@@ -117,15 +151,50 @@ export class Harbor {
         const b = this.ships[j];
         if (b.state === SHIP_STATES.UNLOADING || b.collisionCooldown > 0) continue;
 
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist < 30) {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 24) {
+          // Hard vessel collision: physical separation + major reputation penalty
+          const nx = dist > 0.01 ? dx / dist : 1;
+          const ny = dist > 0.01 ? dy / dist : 0;
+          const push = (26 - dist) * 0.5;
+          a.x -= nx * push;
+          a.y -= ny * push;
+          b.x += nx * push;
+          b.y += ny * push;
+
+          a.collisionCooldown = 3.5;
+          b.collisionCooldown = 3.5;
+          this.collisionCount += 1;
+          const penalty = 18;
+          this.reputation = Math.max(0, this.reputation - penalty);
+
+          this.collisionAlerts.push({
+            x: (a.x + b.x) / 2,
+            y: (a.y + b.y) / 2,
+            severity: 'COLLISION',
+            ttl: 1.4,
+            maxTtl: 1.4,
+          });
+          this.events.push({ type: 'COLLISION', ships: [a, b], penalty });
+        } else if (dist < 40) {
+          // Near-miss traffic warning
           a.collisionCooldown = 3.0;
           b.collisionCooldown = 3.0;
-          this.events.push({
-            type: 'NEAR_MISS',
-            ships: [a, b],
-            penalty: 10,
+          this.nearMissCount += 1;
+          const penalty = 8;
+          this.reputation = Math.max(0, this.reputation - penalty);
+
+          this.collisionAlerts.push({
+            x: (a.x + b.x) / 2,
+            y: (a.y + b.y) / 2,
+            severity: 'NEAR_MISS',
+            ttl: 1.1,
+            maxTtl: 1.1,
           });
+          this.events.push({ type: 'NEAR_MISS', ships: [a, b], penalty });
         }
       }
     }

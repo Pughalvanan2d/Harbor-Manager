@@ -18,6 +18,8 @@ export const SHIP_TYPES = {
   CARGO: {
     id: 'CARGO',
     label: 'Bulk Cargo',
+    priority: 'P3',
+    priorityLabel: 'Standard',
     sizeClass: 'Medium',
     cargoType: 'Bulk Grain',
     cargoUnits: 120,
@@ -36,6 +38,8 @@ export const SHIP_TYPES = {
   TANKER: {
     id: 'TANKER',
     label: 'Fuel Tanker',
+    priority: 'P2',
+    priorityLabel: 'Elevated',
     sizeClass: 'Large',
     cargoType: 'Refined Fuel',
     cargoUnits: 200,
@@ -54,6 +58,8 @@ export const SHIP_TYPES = {
   CONTAINER: {
     id: 'CONTAINER',
     label: 'Container Liner',
+    priority: 'P2',
+    priorityLabel: 'Elevated',
     sizeClass: 'Large',
     cargoType: 'TEU Containers',
     cargoUnits: 260,
@@ -72,6 +78,8 @@ export const SHIP_TYPES = {
   PRIORITY: {
     id: 'PRIORITY',
     label: 'Priority Express',
+    priority: 'P1',
+    priorityLabel: 'Critical',
     sizeClass: 'Small',
     cargoType: 'Medical & Mail',
     cargoUnits: 60,

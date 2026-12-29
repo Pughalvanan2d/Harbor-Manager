@@ -10,6 +10,7 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.input = new InputHandler(canvas, {
       onPointerDown: (x, y) => this.#handlePointerDown(x, y),
+      onRightClick: () => this.#clearSelection(),
       onKeyDown: (key, e) => this.#handleKeyDown(key, e),
     });
 
@@ -19,9 +20,6 @@ export class Game {
     this.selectedShip = null;
     this.selectedCrane = null;
 
-    this.reputation = 100;
-    this.funds = 0;
-    this.shiftSeconds = 0;
     this.timeScale = 1;
 
     this.rafId = null;
@@ -56,13 +54,10 @@ export class Game {
 
     this.selectedShip = null;
     this.selectedCrane = null;
-    this.reputation = 100;
-    this.funds = level.startingFunds;
-    this.shiftSeconds = 0;
     this.setTimeScale(1);
 
     this.#setState(GAME_STATES.PLAYING);
-    this.#setStatus(`Port ${level.name} active. Click a ship, then click a green berth.`);
+    this.#setStatus(`Port ${level.name} active. Click a ship (or Tab) and assign an open berth.`);
     this.#syncHud();
   }
 
@@ -87,7 +82,7 @@ export class Game {
     const simDt = this.state === GAME_STATES.PLAYING ? rawDt * this.timeScale : 0;
 
     if (simDt > 0 && this.harbor) {
-      this.shiftSeconds += simDt;
+      this.#applyHeldKeyControls(rawDt);
       this.harbor.update(simDt, this.renderer.width, this.renderer.height);
       this.#processHarborEvents();
       this.#checkEndConditions();
@@ -107,30 +102,27 @@ export class Game {
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
       if (ev.type === 'SHIP_CLEARED') {
-        this.funds += ev.reward;
-        this.reputation = Math.min(100, this.reputation + 2);
-        this.#setStatus(`${ev.ship.type.label} cleared (+$${ev.reward}).`);
+        this.#setStatus(`${ev.ship.name} cleared (+$${ev.reward}).`);
       } else if (ev.type === 'SHIP_FAILED') {
-        this.reputation = Math.max(0, this.reputation - ev.penalty);
         if (this.selectedShip === ev.ship) this.selectedShip = null;
         this.#setStatus(
-          `${ev.ship.type.label} abandoned port! -${ev.penalty}% reputation.`
+          `${ev.ship.name} abandoned port! -${ev.penalty}% reputation.`
         );
+      } else if (ev.type === 'COLLISION') {
+        this.#setStatus(`COLLISION! Vessels collided (-${ev.penalty}% reputation).`);
       } else if (ev.type === 'NEAR_MISS') {
-        this.reputation = Math.max(0, this.reputation - ev.penalty);
         this.#setStatus(`Traffic near-miss! -${ev.penalty}% reputation.`);
       }
     }
   }
 
   #checkEndConditions() {
-    if (this.reputation <= 0) {
+    if (this.harbor.isGameOver) {
       this.#setState(GAME_STATES.GAME_OVER);
       return;
     }
 
-    const level = LEVELS[this.currentLevelIndex];
-    if (this.harbor.shipsCleared >= level.targetShips) {
+    if (this.harbor.isComplete) {
       this.#setState(GAME_STATES.LEVEL_COMPLETE);
     }
   }
@@ -203,35 +195,62 @@ export class Game {
     }
   }
 
+  #clearSelection() {
+    if (this.selectedShip || this.selectedCrane) {
+      this.selectedShip = null;
+      this.selectedCrane = null;
+      this.#setStatus('Selection cleared.');
+    }
+  }
+
+  #applyHeldKeyControls(rawDt) {
+    if (!this.selectedCrane) return;
+    const moveStep = 85 * rawDt;
+    if (this.input.isKeyDown('arrowleft') || this.input.isKeyDown('a')) {
+      this.selectedCrane.moveBy(-moveStep);
+    }
+    if (this.input.isKeyDown('arrowright') || this.input.isKeyDown('d')) {
+      this.selectedCrane.moveBy(moveStep);
+    }
+  }
+
   #handleKeyDown(key, event) {
     if (key === ' ' && (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED)) {
       event.preventDefault();
       this.togglePause();
+    } else if (key === '1' && this.state === GAME_STATES.PLAYING) {
+      this.setTimeScale(1);
+    } else if (key === '2' && this.state === GAME_STATES.PLAYING) {
+      this.setTimeScale(2);
+    } else if (key === 'Tab' && this.state === GAME_STATES.PLAYING && this.harbor) {
+      event.preventDefault();
+      const assignable = this.harbor.ships.filter(
+        (s) => s.state === SHIP_STATES.APPROACHING || s.state === SHIP_STATES.WAITING
+      );
+      if (assignable.length > 0) {
+        const idx = assignable.indexOf(this.selectedShip);
+        this.selectedCrane = null;
+        this.selectedShip = assignable[(idx + 1) % assignable.length];
+        this.#setStatus(`${this.selectedShip.getSummary()} — Press Enter or click a berth.`);
+      }
+    } else if (key === 'Enter' && this.state === GAME_STATES.PLAYING && this.selectedShip && this.harbor) {
+      const preferred = this.selectedShip.requestedDestination;
+      const targetBerth =
+        preferred && preferred.isAvailable()
+          ? preferred
+          : this.harbor.berths.find((b) => b.isAvailable());
+      if (targetBerth) {
+        this.selectedShip.assignBerth(targetBerth);
+        this.#setStatus(`${this.selectedShip.name} routing to ${targetBerth.label}.`);
+        this.selectedShip = null;
+      } else {
+        this.#setStatus('No open berths available right now.');
+      }
     } else if (key === 'Escape') {
       if (this.selectedShip || this.selectedCrane) {
-        this.selectedShip = null;
-        this.selectedCrane = null;
-        this.#setStatus('Selection cleared.');
+        this.#clearSelection();
       } else if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
         this.togglePause();
-      }
-    } else if (this.state === GAME_STATES.PLAYING && this.selectedCrane) {
-      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
-        event.preventDefault();
-        const { hitLimit } = this.selectedCrane.moveBy(-14);
-        this.#setStatus(
-          hitLimit
-            ? `Crane ${this.selectedCrane.id} reached left rail limit.`
-            : this.selectedCrane.getSummary()
-        );
-      } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
-        event.preventDefault();
-        const { hitLimit } = this.selectedCrane.moveBy(14);
-        this.#setStatus(
-          hitLimit
-            ? `Crane ${this.selectedCrane.id} reached right rail limit.`
-            : this.selectedCrane.getSummary()
-        );
       }
     }
   }
@@ -286,7 +305,7 @@ export class Game {
       const hasNext = this.currentLevelIndex < LEVELS.length - 1;
       this.dom.modalEyebrow.textContent = 'SHIFT COMPLETE';
       this.dom.modalTitle.textContent = `${level.name} Cleared`;
-      this.dom.modalMessage.textContent = `Cleared ${this.harbor.shipsCleared} vessels with ${this.reputation}% reputation and $${this.funds} port funds.`;
+      this.dom.modalMessage.textContent = `Cleared ${this.harbor.shipsCleared} vessels with ${this.harbor.reputation}% reputation and $${this.harbor.funds} port funds.`;
 
       if (hasNext) {
         actions.appendChild(
@@ -348,12 +367,12 @@ export class Game {
     if (!this.harbor) return;
     const level = LEVELS[this.currentLevelIndex];
     this.dom.hudLevel.textContent = `${level.id}. ${level.name}`;
-    this.dom.hudReputation.textContent = `${this.reputation}%`;
-    this.dom.hudFunds.textContent = `$${this.funds}`;
+    this.dom.hudReputation.textContent = `${this.harbor.reputation}%`;
+    this.dom.hudFunds.textContent = `$${this.harbor.funds}`;
     this.dom.hudCleared.textContent = `${this.harbor.shipsCleared} / ${level.targetShips}`;
 
-    const mins = String(Math.floor(this.shiftSeconds / 60)).padStart(2, '0');
-    const secs = String(Math.floor(this.shiftSeconds % 60)).padStart(2, '0');
+    const mins = String(Math.floor(this.harbor.shiftSeconds / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.harbor.shiftSeconds % 60)).padStart(2, '0');
     this.dom.hudTime.textContent = `${mins}:${secs}`;
   }
 
