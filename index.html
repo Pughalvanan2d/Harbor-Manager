@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harbor Manager — Hardcore Port Simulation</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Harbor Manager Simulation Canvas"></canvas>
+
+    <!-- Top Simulation HUD -->
+    <header id="hud" class="hud hidden">
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="hud-label">PORT</span>
+          <span id="hud-level" class="hud-value">—</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">REPUTATION</span>
+          <span id="hud-reputation" class="hud-value">100%</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">FUNDS</span>
+          <span id="hud-funds" class="hud-value">$0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">SHIPS CLEARED</span>
+          <span id="hud-cleared" class="hud-value">0 / 0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">SHIFT TIME</span>
+          <span id="hud-time" class="hud-value">00:00</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <span class="badge-hard">HARD</span>
+        <button id="btn-speed-1x" class="hud-btn active" type="button" title="Normal Speed">1x</button>
+        <button id="btn-speed-2x" class="hud-btn" type="button" title="Fast Forward">2x</button>
+        <button id="btn-pause" class="hud-btn" type="button" title="Pause Simulation (Space)">Pause</button>
+        <button id="btn-menu" class="hud-btn secondary" type="button">Menu</button>
+      </div>
+    </header>
+
+    <!-- Bottom Instruction / Selection Toast -->
+    <div id="status-bar" class="status-bar hidden">
+      <span id="status-text">Select an incoming ship, then click an available berth to assign docking.</span>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <section id="overlay-menu" class="overlay">
+      <div class="panel">
+        <div class="panel-eyebrow">MARITIME LOGISTICS SIMULATION</div>
+        <h1>Harbor Manager</h1>
+        <p class="panel-subtitle">
+          Direct incoming vessels through tight shipping lanes, manage crane berths under pressure,
+          and keep port reputation intact across 4 escalating harbors.
+        </p>
+
+        <div class="meta-pills">
+          <span class="pill">Genre: Simulation</span>
+          <span class="pill danger">Difficulty: Hard</span>
+          <span class="pill">Playable Levels: 4</span>
+        </div>
+
+        <div class="panel-actions">
+          <button id="btn-play" class="primary-btn" type="button">Select Harbor Level</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level Select Overlay -->
+    <section id="overlay-levels" class="overlay hidden">
+      <div class="panel wide">
+        <div class="panel-eyebrow">4 PLAYABLE LEVELS • HARD DIFFICULTY</div>
+        <h2>Choose Your Port Assignment</h2>
+        <div id="level-grid" class="level-grid"></div>
+        <div class="panel-actions">
+          <button id="btn-back-menu" class="ghost-btn" type="button">Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause / End State Overlay -->
+    <section id="overlay-modal" class="overlay hidden">
+      <div class="panel">
+        <div id="modal-eyebrow" class="panel-eyebrow">SIMULATION PAUSED</div>
+        <h2 id="modal-title">Paused</h2>
+        <p id="modal-message" class="panel-subtitle"></p>
+        <div id="modal-actions" class="panel-actions"></div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

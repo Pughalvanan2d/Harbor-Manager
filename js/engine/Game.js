@@ -1,0 +1,356 @@
+import { GAME_META, GAME_STATES, LEVELS } from '../config.js';
+import { Harbor } from '../entities/Harbor.js';
+import { SHIP_STATES } from '../entities/Ship.js';
+import { InputHandler } from './InputHandler.js';
+import { Renderer } from './Renderer.js';
+
+export class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new Renderer(canvas);
+    this.input = new InputHandler(canvas, {
+      onPointerDown: (x, y) => this.#handlePointerDown(x, y),
+      onKeyDown: (key, e) => this.#handleKeyDown(key, e),
+    });
+
+    this.state = GAME_STATES.MENU;
+    this.currentLevelIndex = 0;
+    this.harbor = null;
+    this.selectedShip = null;
+
+    this.reputation = 100;
+    this.funds = 0;
+    this.shiftSeconds = 0;
+    this.timeScale = 1;
+
+    this.rafId = null;
+    this.lastTimestamp = 0;
+
+    this.#cacheDom();
+    this.#bindUi();
+    this.#renderLevelCards();
+  }
+
+  init() {
+    this.renderer.resize();
+    window.addEventListener('resize', () => {
+      this.renderer.resize();
+      if (this.harbor) {
+        this.harbor.updateLayout(this.renderer.width, this.renderer.height);
+      }
+    });
+
+    this.#setState(GAME_STATES.MENU);
+    this.lastTimestamp = performance.now();
+    this.rafId = requestAnimationFrame((ts) => this.#loop(ts));
+  }
+
+  startLevel(levelIndex) {
+    const level = LEVELS[levelIndex];
+    if (!level) return;
+
+    this.currentLevelIndex = levelIndex;
+    this.harbor = new Harbor(level);
+    this.harbor.updateLayout(this.renderer.width, this.renderer.height);
+
+    this.selectedShip = null;
+    this.reputation = 100;
+    this.funds = level.startingFunds;
+    this.shiftSeconds = 0;
+    this.setTimeScale(1);
+
+    this.#setState(GAME_STATES.PLAYING);
+    this.#setStatus(`Port ${level.name} active. Click a ship, then click a green berth.`);
+    this.#syncHud();
+  }
+
+  setTimeScale(scale) {
+    this.timeScale = scale;
+    this.dom.btnSpeed1x.classList.toggle('active', scale === 1);
+    this.dom.btnSpeed2x.classList.toggle('active', scale === 2);
+  }
+
+  togglePause() {
+    if (this.state === GAME_STATES.PLAYING) {
+      this.#setState(GAME_STATES.PAUSED);
+    } else if (this.state === GAME_STATES.PAUSED) {
+      this.#setState(GAME_STATES.PLAYING);
+    }
+  }
+
+  #loop(timestamp) {
+    const rawDt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.05);
+    this.lastTimestamp = timestamp;
+
+    const simDt = this.state === GAME_STATES.PLAYING ? rawDt * this.timeScale : 0;
+
+    if (simDt > 0 && this.harbor) {
+      this.shiftSeconds += simDt;
+      this.harbor.update(simDt, this.renderer.width, this.renderer.height);
+      this.#processHarborEvents();
+      this.#checkEndConditions();
+      this.#syncHud();
+    }
+
+    this.renderer.render(this.harbor, {
+      selectedShip: this.selectedShip,
+      hoverPos: this.input.hoverPos,
+      dt: rawDt,
+    });
+
+    this.rafId = requestAnimationFrame((ts) => this.#loop(ts));
+  }
+
+  #processHarborEvents() {
+    for (const ev of this.harbor.events) {
+      if (ev.type === 'SHIP_CLEARED') {
+        this.funds += ev.reward;
+        this.reputation = Math.min(100, this.reputation + 2);
+        this.#setStatus(`${ev.ship.type.label} cleared (+$${ev.reward}).`);
+      } else if (ev.type === 'SHIP_FAILED') {
+        this.reputation = Math.max(0, this.reputation - ev.penalty);
+        if (this.selectedShip === ev.ship) this.selectedShip = null;
+        this.#setStatus(
+          `${ev.ship.type.label} abandoned port! -${ev.penalty}% reputation.`
+        );
+      } else if (ev.type === 'NEAR_MISS') {
+        this.reputation = Math.max(0, this.reputation - ev.penalty);
+        this.#setStatus(`Traffic near-miss! -${ev.penalty}% reputation.`);
+      }
+    }
+  }
+
+  #checkEndConditions() {
+    if (this.reputation <= 0) {
+      this.#setState(GAME_STATES.GAME_OVER);
+      return;
+    }
+
+    const level = LEVELS[this.currentLevelIndex];
+    if (this.harbor.shipsCleared >= level.targetShips) {
+      this.#setState(GAME_STATES.LEVEL_COMPLETE);
+    }
+  }
+
+  #handlePointerDown(x, y) {
+    if (this.state !== GAME_STATES.PLAYING || !this.harbor) return;
+
+    // 1. Check if user clicked an assignable ship
+    const clickedShip = this.harbor.ships.find(
+      (s) =>
+        (s.state === SHIP_STATES.APPROACHING ||
+          s.state === SHIP_STATES.WAITING ||
+          s.state === SHIP_STATES.DOCKING) &&
+        s.containsPoint(x, y)
+    );
+
+    if (clickedShip) {
+      this.selectedShip = clickedShip;
+      this.#setStatus(
+        `Selected ${clickedShip.type.label}. Click an available berth to dock.`
+      );
+      return;
+    }
+
+    // 2. If a ship is selected, check if user clicked an available berth
+    if (this.selectedShip) {
+      const clickedBerth = this.harbor.berths.find((b) => b.containsPoint(x, y));
+      if (clickedBerth) {
+        if (clickedBerth.isAvailable()) {
+          this.selectedShip.assignBerth(clickedBerth);
+          this.#setStatus(
+            `${this.selectedShip.type.label} routing to ${clickedBerth.label}.`
+          );
+          this.selectedShip = null;
+        } else {
+          this.#setStatus(`${clickedBerth.label} is currently occupied.`);
+        }
+        return;
+      }
+
+      // Clicked open water: deselect
+      this.selectedShip = null;
+      this.#setStatus('Selection cleared.');
+    }
+  }
+
+  #handleKeyDown(key, event) {
+    if (key === ' ' && (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED)) {
+      event.preventDefault();
+      this.togglePause();
+    } else if (key === 'Escape') {
+      if (this.selectedShip) {
+        this.selectedShip = null;
+      } else if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
+        this.togglePause();
+      }
+    }
+  }
+
+  #setState(nextState) {
+    this.state = nextState;
+
+    this.dom.hud.classList.toggle(
+      'hidden',
+      nextState === GAME_STATES.MENU || nextState === GAME_STATES.LEVEL_SELECT
+    );
+    this.dom.statusBar.classList.toggle('hidden', nextState !== GAME_STATES.PLAYING);
+
+    this.dom.overlayMenu.classList.toggle('hidden', nextState !== GAME_STATES.MENU);
+    this.dom.overlayLevels.classList.toggle('hidden', nextState !== GAME_STATES.LEVEL_SELECT);
+
+    const showModal =
+      nextState === GAME_STATES.PAUSED ||
+      nextState === GAME_STATES.LEVEL_COMPLETE ||
+      nextState === GAME_STATES.GAME_OVER;
+    this.dom.overlayModal.classList.toggle('hidden', !showModal);
+
+    if (showModal) {
+      this.#renderModal(nextState);
+    }
+  }
+
+  #renderModal(state) {
+    const level = LEVELS[this.currentLevelIndex];
+    const actions = this.dom.modalActions;
+    actions.innerHTML = '';
+
+    if (state === GAME_STATES.PAUSED) {
+      this.dom.modalEyebrow.textContent = `${GAME_META.name.toUpperCase()} • ${level.name.toUpperCase()}`;
+      this.dom.modalTitle.textContent = 'Simulation Paused';
+      this.dom.modalMessage.textContent = 'Press Space or Resume to continue harbor operations.';
+
+      actions.appendChild(
+        this.#createBtn('Resume', 'primary-btn', () => this.togglePause())
+      );
+      actions.appendChild(
+        this.#createBtn('Restart Level', 'ghost-btn', () =>
+          this.startLevel(this.currentLevelIndex)
+        )
+      );
+      actions.appendChild(
+        this.#createBtn('Level Select', 'ghost-btn', () =>
+          this.#setState(GAME_STATES.LEVEL_SELECT)
+        )
+      );
+    } else if (state === GAME_STATES.LEVEL_COMPLETE) {
+      const hasNext = this.currentLevelIndex < LEVELS.length - 1;
+      this.dom.modalEyebrow.textContent = 'SHIFT COMPLETE';
+      this.dom.modalTitle.textContent = `${level.name} Cleared`;
+      this.dom.modalMessage.textContent = `Cleared ${this.harbor.shipsCleared} vessels with ${this.reputation}% reputation and $${this.funds} port funds.`;
+
+      if (hasNext) {
+        actions.appendChild(
+          this.#createBtn('Next Harbor', 'primary-btn', () =>
+            this.startLevel(this.currentLevelIndex + 1)
+          )
+        );
+      }
+      actions.appendChild(
+        this.#createBtn('Level Select', 'ghost-btn', () =>
+          this.#setState(GAME_STATES.LEVEL_SELECT)
+        )
+      );
+    } else if (state === GAME_STATES.GAME_OVER) {
+      this.dom.modalEyebrow.textContent = 'PORT AUTHORITY SHUTDOWN';
+      this.dom.modalTitle.textContent = 'Reputation Collapsed';
+      this.dom.modalMessage.textContent = `${level.name} failed due to excessive delays or traffic incidents.`;
+
+      actions.appendChild(
+        this.#createBtn('Retry Level', 'primary-btn', () =>
+          this.startLevel(this.currentLevelIndex)
+        )
+      );
+      actions.appendChild(
+        this.#createBtn('Level Select', 'ghost-btn', () =>
+          this.#setState(GAME_STATES.LEVEL_SELECT)
+        )
+      );
+    }
+  }
+
+  #createBtn(label, className, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.textContent = label;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  #renderLevelCards() {
+    this.dom.levelGrid.innerHTML = '';
+    LEVELS.forEach((level, idx) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'level-card';
+      card.innerHTML = `
+        <span class="level-card-num">LEVEL ${level.id}</span>
+        <span class="level-card-title">${level.name}</span>
+        <span class="level-card-desc">${level.description}</span>
+        <span class="level-card-meta">Target: ${level.targetShips} ships • ${level.berths.length} berths</span>
+      `;
+      card.addEventListener('click', () => this.startLevel(idx));
+      this.dom.levelGrid.appendChild(card);
+    });
+  }
+
+  #syncHud() {
+    if (!this.harbor) return;
+    const level = LEVELS[this.currentLevelIndex];
+    this.dom.hudLevel.textContent = `${level.id}. ${level.name}`;
+    this.dom.hudReputation.textContent = `${this.reputation}%`;
+    this.dom.hudFunds.textContent = `$${this.funds}`;
+    this.dom.hudCleared.textContent = `${this.harbor.shipsCleared} / ${level.targetShips}`;
+
+    const mins = String(Math.floor(this.shiftSeconds / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.shiftSeconds % 60)).padStart(2, '0');
+    this.dom.hudTime.textContent = `${mins}:${secs}`;
+  }
+
+  #setStatus(text) {
+    this.dom.statusText.textContent = text;
+  }
+
+  #cacheDom() {
+    this.dom = {
+      hud: document.getElementById('hud'),
+      hudLevel: document.getElementById('hud-level'),
+      hudReputation: document.getElementById('hud-reputation'),
+      hudFunds: document.getElementById('hud-funds'),
+      hudCleared: document.getElementById('hud-cleared'),
+      hudTime: document.getElementById('hud-time'),
+      btnSpeed1x: document.getElementById('btn-speed-1x'),
+      btnSpeed2x: document.getElementById('btn-speed-2x'),
+      btnPause: document.getElementById('btn-pause'),
+      btnMenu: document.getElementById('btn-menu'),
+      statusBar: document.getElementById('status-bar'),
+      statusText: document.getElementById('status-text'),
+      overlayMenu: document.getElementById('overlay-menu'),
+      overlayLevels: document.getElementById('overlay-levels'),
+      overlayModal: document.getElementById('overlay-modal'),
+      levelGrid: document.getElementById('level-grid'),
+      modalEyebrow: document.getElementById('modal-eyebrow'),
+      modalTitle: document.getElementById('modal-title'),
+      modalMessage: document.getElementById('modal-message'),
+      modalActions: document.getElementById('modal-actions'),
+      btnPlay: document.getElementById('btn-play'),
+      btnBackMenu: document.getElementById('btn-back-menu'),
+    };
+  }
+
+  #bindUi() {
+    this.dom.btnPlay.addEventListener('click', () =>
+      this.#setState(GAME_STATES.LEVEL_SELECT)
+    );
+    this.dom.btnBackMenu.addEventListener('click', () =>
+      this.#setState(GAME_STATES.MENU)
+    );
+    this.dom.btnSpeed1x.addEventListener('click', () => this.setTimeScale(1));
+    this.dom.btnSpeed2x.addEventListener('click', () => this.setTimeScale(2));
+    this.dom.btnPause.addEventListener('click', () => this.togglePause());
+    this.dom.btnMenu.addEventListener('click', () =>
+      this.#setState(GAME_STATES.LEVEL_SELECT)
+    );
+  }
+}
