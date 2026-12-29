@@ -23,6 +23,7 @@ export class Game {
     this.harbor = null;
     this.selectedShip = null;
     this.selectedCrane = null;
+    this.lastScheduleSig = '';
 
     this.timeScale = 1;
 
@@ -59,6 +60,7 @@ export class Game {
 
     this.selectedShip = null;
     this.selectedCrane = null;
+    this.lastScheduleSig = '';
     this.setTimeScale(1);
 
     this.#setState(GAME_STATES.PLAYING);
@@ -550,6 +552,20 @@ export class Game {
   }
 
   #syncSchedulePanel() {
+    if (!this.harbor) return;
+    const sig = [
+      this.selectedShip?.id ?? 0,
+      this.selectedCrane?.id ?? '',
+      this.harbor.scheduledCount,
+      this.harbor.dockedCount,
+      this.harbor.cargoCompletedCount,
+      ...this.harbor.berths.map((b) => `${b.crane.id}:${b.crane.state}:${b.crane.assignedShip?.id ?? 0}`),
+      ...this.harbor.ships.map((s) => `${s.id}:${s.state}:${s.getSchedulingStatus()}:${Math.ceil(s.patienceRemaining)}`),
+    ].join('|');
+
+    if (sig === this.lastScheduleSig) return;
+    this.lastScheduleSig = sig;
+
     const objList = this.dom.objectivesList;
     if (objList && this.harbor) {
       objList.innerHTML = '';
