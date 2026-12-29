@@ -147,7 +147,7 @@ export class Game {
     if (clickedShip) {
       this.selectedShip = clickedShip;
       this.#setStatus(
-        `Selected ${clickedShip.type.label}. Click an available berth to dock.`
+        `${clickedShip.getSummary()} — Click an available berth to dock.`
       );
       return;
     }
@@ -159,7 +159,7 @@ export class Game {
         if (clickedBerth.isAvailable()) {
           this.selectedShip.assignBerth(clickedBerth);
           this.#setStatus(
-            `${this.selectedShip.type.label} routing to ${clickedBerth.label}.`
+            `${this.selectedShip.name} routing via harbor channel to ${clickedBerth.label}.`
           );
           this.selectedShip = null;
         } else {

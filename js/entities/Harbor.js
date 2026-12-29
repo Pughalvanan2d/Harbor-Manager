@@ -77,15 +77,29 @@ export class Harbor {
     const typeKey = allowed[Math.floor(Math.random() * allowed.length)];
     const typeConfig = SHIP_TYPES[typeKey];
 
-    // Enter via Inbound Shipping Lane (left-center channel)
-    const spawnX = canvasWidth * (0.31 + Math.random() * 0.12);
+    // Pick a designated target berth/destination for this vessel
+    const destination =
+      this.berths[Math.floor(Math.random() * this.berths.length)] || null;
+
+    // Enter via designated Inbound Shipping Lane (left-center channel)
+    const inboundX = canvasWidth * (0.32 + Math.random() * 0.10);
+    const spawnX = inboundX;
     const spawnY = canvasHeight + 40;
+    const laneGateY = canvasHeight * 0.77;
 
     // Hold inside the Anchorage Zone
-    const holdX = canvasWidth * (0.28 + Math.random() * 0.44);
+    const holdX = canvasWidth * (0.26 + Math.random() * 0.48);
     const holdY = canvasHeight * (0.63 + Math.random() * 0.11);
 
-    const ship = new Ship(typeConfig, spawnX, spawnY, holdX, holdY);
+    const ship = new Ship(typeConfig, {
+      spawnX,
+      spawnY,
+      destination,
+      route: [
+        { x: inboundX, y: laneGateY },
+        { x: holdX, y: holdY },
+      ],
+    });
     this.ships.push(ship);
     this.totalSpawned += 1;
   }

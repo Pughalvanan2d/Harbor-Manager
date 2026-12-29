@@ -453,15 +453,36 @@ export class Renderer {
   #drawShip(ctx, ship, isSelected) {
     const { length, width, color, accent } = ship.type;
 
-    if (ship.assignedBerth && ship.state === SHIP_STATES.DOCKING) {
+    // Render active waypoint route for selected, docking, or departing ships
+    if (
+      ship.route &&
+      ship.routeIndex < ship.route.length &&
+      (isSelected || ship.state === SHIP_STATES.DOCKING || ship.state === SHIP_STATES.DEPARTING)
+    ) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle =
+        ship.state === SHIP_STATES.DEPARTING
+          ? 'rgba(251, 113, 133, 0.5)'
+          : isSelected
+            ? 'rgba(56, 189, 248, 0.75)'
+            : 'rgba(74, 222, 128, 0.45)';
+      ctx.lineWidth = isSelected ? 2 : 1.5;
+      ctx.setLineDash([5, 5]);
       ctx.beginPath();
       ctx.moveTo(ship.x, ship.y);
-      ctx.lineTo(ship.assignedBerth.x, ship.assignedBerth.y);
+      for (let i = ship.routeIndex; i < ship.route.length; i++) {
+        ctx.lineTo(ship.route[i].x, ship.route[i].y);
+      }
       ctx.stroke();
+
+      // Waypoint markers
+      ctx.setLineDash([]);
+      ctx.fillStyle = ctx.strokeStyle;
+      for (let i = ship.routeIndex; i < ship.route.length; i++) {
+        ctx.beginPath();
+        ctx.arc(ship.route[i].x, ship.route[i].y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
