@@ -101,7 +101,11 @@ export class Game {
 
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
-      if (ev.type === 'DOCK_RESTRICTION_WARNING') {
+      if (ev.type === 'EMERGENCY_ARRIVAL') {
+        this.#setStatus(
+          `EMERGENCY ARRIVAL: ${ev.ship.name} [P1] (${Math.ceil(ev.ship.patienceRemaining)}s deadline)! Clear a berth immediately.`
+        );
+      } else if (ev.type === 'DOCK_RESTRICTION_WARNING') {
         this.#setStatus(
           `WARNING: ${ev.berth.label} closing in ${Math.ceil(ev.berth.warningTimer)}s! Reroute arriving ships.`
         );
@@ -543,10 +547,14 @@ export class Game {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `schedule-row${ship === this.selectedShip ? ' selected' : ''}`;
+      const deadlineText =
+        ship.state === SHIP_STATES.WAITING || ship.state === SHIP_STATES.APPROACHING || ship.state === SHIP_STATES.DOCKING
+          ? ` (${Math.ceil(ship.patienceRemaining)}s)`
+          : '';
       row.innerHTML = `
-        <span class="sched-prio ${ship.priority}">${ship.priority}</span>
+        <span class="sched-prio ${ship.priority}">${ship.isEmergency ? 'EMG' : ship.priority}</span>
         <span class="sched-name">${ship.name}</span>
-        <span class="sched-dest">→ ${ship.destinationLabel}</span>
+        <span class="sched-dest">→ ${ship.destinationLabel}${deadlineText}</span>
         <span class="sched-status ${statusClass}">${status}</span>
       `;
       row.addEventListener('click', () => {

@@ -683,7 +683,13 @@ export class Renderer {
 
   #drawShipTag(ctx, ship, isSelected) {
     const status = ship.getSchedulingStatus();
-    const tagText = `${ship.priority} → ${ship.destinationLabel} • ${status}`;
+    const showDeadline =
+      ship.state === SHIP_STATES.APPROACHING ||
+      ship.state === SHIP_STATES.WAITING ||
+      ship.state === SHIP_STATES.DOCKING;
+    const deadline = showDeadline ? ` ${Math.ceil(ship.patienceRemaining)}s` : '';
+    const prioPrefix = ship.isEmergency ? 'EMG ' : '';
+    const tagText = `${prioPrefix}${ship.priority} → ${ship.destinationLabel} • ${status}${deadline}`;
     const tagY = ship.y + Math.max(ship.type.length, ship.type.width) * 0.48 + 14;
 
     ctx.save();

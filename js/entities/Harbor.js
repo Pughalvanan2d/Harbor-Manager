@@ -42,8 +42,9 @@ export class Harbor {
     };
     this.recentCraneConflictTimer = 0;
 
-    // Dynamic traffic & temporary dock restriction timer (Level 2)
+    // Dynamic traffic & emergency arrival timers (Level 2)
     this.dynamicEventTimer = levelConfig.dynamicTraffic ? 14.0 : Infinity;
+    this.emergencyTimer = levelConfig.emergencyArrivals ? 20.0 : Infinity;
     this.tutorialStep = levelConfig.isTutorial ? 1 : 0;
     this.tutorialScheduledOnce = false;
     this.tutorialCraneOnce = false;
@@ -220,6 +221,14 @@ export class Harbor {
       }
     }
 
+    if (this.level.emergencyArrivals) {
+      this.emergencyTimer -= dt;
+      if (this.emergencyTimer <= 0 && activeShips.length < this.level.maxConcurrentShips + 1) {
+        this.emergencyTimer = 26.0;
+        const emergencyShip = this.spawnShip(canvasWidth, canvasHeight, 'PRIORITY', true);
+        this.events.push({ type: 'EMERGENCY_ARRIVAL', ship: emergencyShip });
+      }
+    }
     // 3. Update ships (routes, patience timers, docking, cargo operations)
     for (const ship of this.ships) {
       const prevState = ship.state;
@@ -287,9 +296,9 @@ export class Harbor {
     );
   }
 
-  spawnShip(canvasWidth, canvasHeight) {
+  spawnShip(canvasWidth, canvasHeight, forcedTypeKey = null, isEmergency = false) {
     const allowed = this.level.allowedTypes;
-    const typeKey = allowed[Math.floor(Math.random() * allowed.length)];
+    const typeKey = forcedTypeKey || allowed[Math.floor(Math.random() * allowed.length)];
     const typeConfig = SHIP_TYPES[typeKey];
 
     const destination =
@@ -317,8 +326,16 @@ export class Harbor {
     if (this.level.isTutorial) {
       ship.operationType = this.totalSpawned % 2 === 0 ? 'UNLOAD' : 'LOAD';
     }
+    if (isEmergency) {
+      ship.isEmergency = true;
+      ship.priority = 'P1';
+      ship.priorityLabel = 'EMERGENCY';
+      ship.patienceRemaining = Math.max(14, ship.maxPatience * 0.85);
+      ship.maxPatience = ship.patienceRemaining;
+    }
     this.ships.push(ship);
     this.totalSpawned += 1;
+    return ship;
   }
 
   getTutorialPrompt() {

@@ -124,6 +124,7 @@ export const LEVELS = [
     name: 'Redtide Estuary',
     isTutorial: false,
     dynamicTraffic: true,
+    emergencyArrivals: true,
     description: 'Expanded multi-zone harbor (West, North & East piers) with heavy traffic, dynamic routes, and crane coordination.',
     targetShips: 12,
     timeLimit: 240,
