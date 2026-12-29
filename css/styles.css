@@ -329,6 +329,7 @@ body {
   background: rgba(4, 12, 20, 0.72);
   backdrop-filter: blur(6px);
   z-index: 20;
+  transition: opacity 0.2s ease;
 }
 
 .panel {
@@ -454,10 +455,15 @@ body {
   transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
 }
 
-.level-card:hover {
+.level-card:hover:not(:disabled) {
   border-color: var(--accent);
   background: rgba(56, 189, 248, 0.08);
   transform: translateY(-2px);
+}
+
+.level-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .level-card-num {

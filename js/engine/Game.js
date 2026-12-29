@@ -16,6 +16,8 @@ export class Game {
 
     this.state = GAME_STATES.MENU;
     this.currentLevelIndex = 0;
+    this.unlockedLevelIndex = 0;
+    this.completedLevels = new Set();
     this.harbor = null;
     this.selectedShip = null;
     this.selectedCrane = null;
@@ -143,6 +145,11 @@ export class Game {
     }
 
     if (this.harbor.isComplete) {
+      this.completedLevels.add(this.currentLevelIndex);
+      if (this.currentLevelIndex + 1 < LEVELS.length) {
+        this.unlockedLevelIndex = Math.max(this.unlockedLevelIndex, this.currentLevelIndex + 1);
+      }
+      this.#renderLevelCards();
       this.#setState(GAME_STATES.LEVEL_COMPLETE);
     }
   }
@@ -343,6 +350,7 @@ export class Game {
     }
 
     this.dom.overlayMenu.classList.toggle('hidden', nextState !== GAME_STATES.MENU);
+    this.dom.overlayInstructions.classList.toggle('hidden', nextState !== 'INSTRUCTIONS');
     this.dom.overlayLevels.classList.toggle('hidden', nextState !== GAME_STATES.LEVEL_SELECT);
 
     const showModal =
@@ -439,16 +447,23 @@ export class Game {
   #renderLevelCards() {
     this.dom.levelGrid.innerHTML = '';
     LEVELS.forEach((level, idx) => {
+      const isCompleted = this.completedLevels.has(idx);
+      const isUnlocked = idx <= this.unlockedLevelIndex;
+      const statusLabel = isCompleted ? 'COMPLETED ✓' : isUnlocked ? 'UNLOCKED' : 'LOCKED';
+
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'level-card';
+      card.disabled = !isUnlocked;
       card.innerHTML = `
-        <span class="level-card-num">LEVEL ${level.id}</span>
+        <span class="level-card-num">LEVEL ${level.id} • ${statusLabel}</span>
         <span class="level-card-title">${level.name}</span>
         <span class="level-card-desc">${level.description}</span>
-        <span class="level-card-meta">Target: ${level.targetShips} ships • ${level.berths.length} berths</span>
+        <span class="level-card-meta">Target: ${level.targetShips} ships • ${level.berths.length} berths • ${level.timeLimit}s</span>
       `;
-      card.addEventListener('click', () => this.startLevel(idx));
+      card.addEventListener('click', () => {
+        if (isUnlocked) this.startLevel(idx);
+      });
       this.dom.levelGrid.appendChild(card);
     });
   }
@@ -621,6 +636,7 @@ export class Game {
       craneList: document.getElementById('crane-list'),
       scheduleList: document.getElementById('schedule-list'),
       overlayMenu: document.getElementById('overlay-menu'),
+      overlayInstructions: document.getElementById('overlay-instructions'),
       overlayLevels: document.getElementById('overlay-levels'),
       overlayModal: document.getElementById('overlay-modal'),
       levelGrid: document.getElementById('level-grid'),
@@ -628,15 +644,37 @@ export class Game {
       modalTitle: document.getElementById('modal-title'),
       modalMessage: document.getElementById('modal-message'),
       modalActions: document.getElementById('modal-actions'),
+      btnQuickPlay: document.getElementById('btn-quick-play'),
       btnPlay: document.getElementById('btn-play'),
+      btnInstructions: document.getElementById('btn-instructions'),
+      btnCloseInstructions: document.getElementById('btn-close-instructions'),
+      btnExit: document.getElementById('btn-exit'),
       btnBackMenu: document.getElementById('btn-back-menu'),
     };
   }
 
   #bindUi() {
-    this.dom.btnPlay.addEventListener('click', () =>
-      this.#setState(GAME_STATES.LEVEL_SELECT)
+    this.dom.btnQuickPlay.addEventListener('click', () =>
+      this.startLevel(this.unlockedLevelIndex)
     );
+    this.dom.btnPlay.addEventListener('click', () => {
+      this.#renderLevelCards();
+      this.#setState(GAME_STATES.LEVEL_SELECT);
+    });
+    this.dom.btnInstructions.addEventListener('click', () =>
+      this.#setState('INSTRUCTIONS')
+    );
+    this.dom.btnCloseInstructions.addEventListener('click', () =>
+      this.#setState(GAME_STATES.MENU)
+    );
+    this.dom.btnExit.addEventListener('click', () => {
+      this.harbor = null;
+      this.#setState(GAME_STATES.MENU);
+      this.dom.btnExit.textContent = 'Exited to Standby';
+      setTimeout(() => {
+        this.dom.btnExit.textContent = 'Exit';
+      }, 1500);
+    });
     this.dom.btnBackMenu.addEventListener('click', () =>
       this.#setState(GAME_STATES.MENU)
     );
