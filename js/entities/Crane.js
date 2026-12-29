@@ -28,10 +28,46 @@ export class Crane {
     this.cyclePhase = 0;
 
     this.state = CRANE_STATES.IDLE;
+    this.assignedShip = null;
     this.carryingContainer = false;
     this.containerColor = CONTAINER_PALETTE[0];
     this.placedContainers = 0;
     this.placementFlash = 0;
+  }
+
+  isAvailable() {
+    return this.assignedShip === null;
+  }
+
+  canServiceBerth(berth) {
+    return berth === this.berth;
+  }
+
+  assignShip(ship) {
+    this.assignedShip = ship;
+    if (ship) {
+      ship.assignedCrane = this;
+    }
+  }
+
+  releaseShip() {
+    if (this.assignedShip) {
+      this.assignedShip.assignedCrane = null;
+      this.assignedShip = null;
+    }
+  }
+
+  getTaskLabel() {
+    if (!this.assignedShip) {
+      return this.state === CRANE_STATES.MOVING ? 'POSITIONING' : 'AVAILABLE';
+    }
+    if (this.assignedShip.state === SHIP_STATES.DOCKING) {
+      return `RESERVED → ${this.assignedShip.name}`;
+    }
+    if (this.assignedShip.state === SHIP_STATES.UNLOADING) {
+      return `${this.state} → ${this.assignedShip.name}`;
+    }
+    return this.state;
   }
 
   /**
@@ -88,9 +124,16 @@ export class Crane {
       }
     }
 
-    // 2. Check if assigned berth has a ship actively unloading
-    const ship = this.berth.occupiedBy;
-    const shipUnloading = ship && ship.state === SHIP_STATES.UNLOADING;
+    // 2. Check if assigned ship is actively unloading at this crane's berth
+    const ship = this.assignedShip;
+    if (ship && (ship.state === SHIP_STATES.CLEARED || ship.state === SHIP_STATES.FAILED || ship.state === SHIP_STATES.DEPARTING)) {
+      this.releaseShip();
+    }
+
+    const shipUnloading =
+      this.assignedShip &&
+      this.assignedShip.state === SHIP_STATES.UNLOADING &&
+      this.berth.occupiedBy === this.assignedShip;
 
     if (!shipUnloading) {
       // Return trolley safely if ship departed/finished
@@ -180,7 +223,8 @@ export class Crane {
   }
 
   getSummary() {
-    return `Crane ${this.id} (${this.berth.label}) • State: ${this.state} • Rail: ${Math.round(this.railOffset)}/${this.maxRailOffset}px • Placed: ${this.placedContainers}`;
+    const avail = this.isAvailable() ? 'AVAILABLE' : 'BUSY';
+    return `Crane ${this.id} (${this.berth.label}) [${avail}] • Task: ${this.getTaskLabel()} • Rail: ${Math.round(this.railOffset)}/${this.maxRailOffset}px`;
   }
 
   #worldToLocal(px, py) {

@@ -494,17 +494,26 @@ export class Renderer {
       ctx.restore();
       ctx.restore();
 
-      // Berth & Crane state label
+      // Berth & Crane availability + current task label
       ctx.save();
-      ctx.fillStyle = available ? '#bbf7d0' : '#fde68a';
-      ctx.font = '700 11px "Segoe UI", sans-serif';
+      const craneAvail = crane.isAvailable();
+      ctx.fillStyle = craneAvail ? '#86efac' : '#fde68a';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      const stateTag = isCraneSelected ? ` [${crane.state}]` : '';
       ctx.fillText(
-        `${berth.label}${stateTag}`,
+        `${berth.label} • ${crane.id} (${craneAvail ? 'AVAIL' : 'BUSY'})`,
         berth.x,
         berth.y + berth.height * 0.72 + 12
       );
+      if (!craneAvail || isCraneSelected) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+        ctx.font = '600 9.5px "Segoe UI", sans-serif';
+        ctx.fillText(
+          crane.getTaskLabel(),
+          berth.x,
+          berth.y + berth.height * 0.72 + 24
+        );
+      }
       ctx.restore();
     }
   }

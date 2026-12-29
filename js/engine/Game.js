@@ -130,32 +130,69 @@ export class Game {
   #handlePointerDown(x, y) {
     if (this.state !== GAME_STATES.PLAYING || !this.harbor) return;
 
-    // 1. Check if user clicked an assignable ship
+    const clickedCraneBerth = this.harbor.berths.find((b) => b.crane.containsPoint(x, y));
     const clickedShip = this.harbor.ships.find(
       (s) =>
         (s.state === SHIP_STATES.APPROACHING ||
           s.state === SHIP_STATES.WAITING ||
-          s.state === SHIP_STATES.DOCKING) &&
+          s.state === SHIP_STATES.DOCKING ||
+          (s.state === SHIP_STATES.UNLOADING && !s.assignedCrane)) &&
         s.containsPoint(x, y)
     );
 
-    if (clickedShip) {
-      this.selectedCrane = null;
-      this.selectedShip = clickedShip;
-      this.#setStatus(
-        `${clickedShip.getSummary()} — Click an available berth to dock.`
-      );
+    // 1. If a crane is selected and user clicked a scheduled/docked ship, assign crane -> ship
+    if (this.selectedCrane && clickedShip) {
+      if (clickedShip.state === SHIP_STATES.DOCKING || clickedShip.state === SHIP_STATES.UNLOADING) {
+        const res = this.harbor.assignCraneToShip(this.selectedCrane, clickedShip);
+        if (res.ok) {
+          this.#setStatus(`Crane ${this.selectedCrane.id} assigned to ${clickedShip.name}.`);
+          this.selectedCrane = null;
+        } else {
+          this.#setStatus(res.reason);
+        }
+        return;
+      }
+    }
+
+    // 2. If a scheduled/docked ship is selected and user clicked a crane, assign crane -> ship
+    if (
+      this.selectedShip &&
+      clickedCraneBerth &&
+      (this.selectedShip.state === SHIP_STATES.DOCKING ||
+        this.selectedShip.state === SHIP_STATES.UNLOADING)
+    ) {
+      const res = this.harbor.assignCraneToShip(clickedCraneBerth.crane, this.selectedShip);
+      if (res.ok) {
+        this.#setStatus(
+          `Crane ${clickedCraneBerth.crane.id} assigned to ${this.selectedShip.name}.`
+        );
+        this.selectedShip = null;
+      } else {
+        this.#setStatus(res.reason);
+      }
       return;
     }
 
-    // 2. If a ship is selected, check if user clicked an available berth
+    // 3. Select a ship
+    if (clickedShip) {
+      this.selectedCrane = null;
+      this.selectedShip = clickedShip;
+      const hint =
+        clickedShip.state === SHIP_STATES.DOCKING || clickedShip.state === SHIP_STATES.UNLOADING
+          ? 'Click its berth crane (or press C) to assign cargo crane.'
+          : 'Click an available berth (or press Enter) to schedule.';
+      this.#setStatus(`${clickedShip.getSummary()} — ${hint}`);
+      return;
+    }
+
+    // 4. If a ship is selected, check if user clicked an available berth
     if (this.selectedShip) {
       const clickedBerth = this.harbor.berths.find((b) => b.containsPoint(x, y));
       if (clickedBerth) {
         const res = this.harbor.assignShipToBerth(this.selectedShip, clickedBerth);
         if (res.ok) {
           this.#setStatus(
-            `${this.selectedShip.name} scheduled for ${clickedBerth.label}.`
+            `${this.selectedShip.name} scheduled for ${clickedBerth.label}. Now assign Crane ${clickedBerth.crane.id}.`
           );
           this.selectedShip = null;
         } else {
@@ -170,17 +207,16 @@ export class Game {
       return;
     }
 
-    // 3. Check if user clicked a crane to select/inspect it
-    const clickedBerthCrane = this.harbor.berths.find((b) => b.crane.containsPoint(x, y));
-    if (clickedBerthCrane) {
-      this.selectedCrane = clickedBerthCrane.crane;
+    // 5. Select a crane
+    if (clickedCraneBerth) {
+      this.selectedCrane = clickedCraneBerth.crane;
       this.#setStatus(
-        `${this.selectedCrane.getSummary()} — Click inside its zone or use A/D (←/→) to position.`
+        `${this.selectedCrane.getSummary()} — Click a scheduled/docked ship in ${this.selectedCrane.berth.label} or use A/D.`
       );
       return;
     }
 
-    // 4. If a crane is selected, move it along its rail (strictly clamped to assigned zone)
+    // 6. If a crane is selected, move it along its rail (strictly clamped to assigned zone)
     if (this.selectedCrane) {
       const result = this.selectedCrane.setTargetWorldPoint(x, y);
       if (!result.inZone || result.clamped) {
@@ -249,6 +285,19 @@ export class Game {
         }
       } else {
         this.#setStatus('No open berths available right now.');
+      }
+    } else if ((key === 'c' || key === 'C') && this.state === GAME_STATES.PLAYING && this.selectedShip && this.harbor) {
+      if (this.selectedShip.assignedBerth) {
+        const crane = this.selectedShip.assignedBerth.crane;
+        const res = this.harbor.assignCraneToShip(crane, this.selectedShip);
+        if (res.ok) {
+          this.#setStatus(`Crane ${crane.id} assigned to ${this.selectedShip.name}.`);
+          this.selectedShip = null;
+        } else {
+          this.#setStatus(res.reason);
+        }
+      } else {
+        this.#setStatus('Schedule this ship to a berth before assigning a crane.');
       }
     } else if (key === 'Escape') {
       if (this.selectedShip || this.selectedCrane) {
@@ -384,12 +433,50 @@ export class Game {
   }
 
   #syncSchedulePanel() {
+    const craneList = this.dom.craneList;
+    if (craneList && this.harbor) {
+      craneList.innerHTML = '';
+      for (const berth of this.harbor.berths) {
+        const crane = berth.crane;
+        const avail = crane.isAvailable();
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `schedule-row${crane === this.selectedCrane ? ' selected' : ''}`;
+        row.innerHTML = `
+          <span class="sched-name">${crane.id} (${berth.label})</span>
+          <span class="sched-dest">${crane.getTaskLabel()}</span>
+          <span class="sched-status ${avail ? 'AVAIL' : 'BUSY'}">${avail ? 'AVAIL' : 'BUSY'}</span>
+        `;
+        row.addEventListener('click', () => {
+          if (
+            this.selectedShip &&
+            (this.selectedShip.state === SHIP_STATES.DOCKING ||
+              this.selectedShip.state === SHIP_STATES.UNLOADING)
+          ) {
+            const res = this.harbor.assignCraneToShip(crane, this.selectedShip);
+            if (res.ok) {
+              this.#setStatus(`Crane ${crane.id} assigned to ${this.selectedShip.name}.`);
+              this.selectedShip = null;
+            } else {
+              this.#setStatus(res.reason);
+            }
+          } else {
+            this.selectedShip = null;
+            this.selectedCrane = crane;
+            this.#setStatus(crane.getSummary());
+          }
+        });
+        craneList.appendChild(row);
+      }
+    }
+
     const list = this.dom.scheduleList;
     if (!list || !this.harbor) return;
 
     list.innerHTML = '';
     for (const ship of this.harbor.ships) {
       const status = ship.getSchedulingStatus();
+      const statusClass = status.replace(/\s+/g, '');
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `schedule-row${ship === this.selectedShip ? ' selected' : ''}`;
@@ -397,18 +484,20 @@ export class Game {
         <span class="sched-prio ${ship.priority}">${ship.priority}</span>
         <span class="sched-name">${ship.name}</span>
         <span class="sched-dest">→ ${ship.destinationLabel}</span>
-        <span class="sched-status ${status}">${status}</span>
+        <span class="sched-status ${statusClass}">${status}</span>
       `;
       row.addEventListener('click', () => {
-        if (
-          ship.state === SHIP_STATES.APPROACHING ||
-          ship.state === SHIP_STATES.WAITING ||
-          ship.state === SHIP_STATES.DOCKING
-        ) {
+        if (this.selectedCrane && (ship.state === SHIP_STATES.DOCKING || ship.state === SHIP_STATES.UNLOADING)) {
+          const res = this.harbor.assignCraneToShip(this.selectedCrane, ship);
+          if (res.ok) {
+            this.#setStatus(`Crane ${this.selectedCrane.id} assigned to ${ship.name}.`);
+            this.selectedCrane = null;
+          } else {
+            this.#setStatus(res.reason);
+          }
+        } else {
           this.selectedCrane = null;
           this.selectedShip = ship;
-          this.#setStatus(`${ship.getSummary()} — Click an available berth to dock.`);
-        } else {
           this.#setStatus(ship.getSummary());
         }
       });
@@ -435,6 +524,7 @@ export class Game {
       statusBar: document.getElementById('status-bar'),
       statusText: document.getElementById('status-text'),
       schedulePanel: document.getElementById('schedule-panel'),
+      craneList: document.getElementById('crane-list'),
       scheduleList: document.getElementById('schedule-list'),
       overlayMenu: document.getElementById('overlay-menu'),
       overlayLevels: document.getElementById('overlay-levels'),

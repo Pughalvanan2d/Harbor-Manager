@@ -37,6 +37,7 @@ export class Ship {
     this.destinationLabel = destination ? destination.label : 'Any Open Berth';
 
     this.assignedBerth = null;
+    this.assignedCrane = null;
     this.patienceRemaining = typeConfig.patience;
     this.maxPatience = typeConfig.patience;
     this.unloadProgress = 0;
@@ -132,6 +133,7 @@ export class Ship {
         // Patience ticks slowly while docking
         this.patienceRemaining -= dt * 0.35;
         if (this.patienceRemaining <= 0) {
+          this.assignedCrane?.releaseShip();
           this.assignedBerth.release();
           this.assignedBerth = null;
           this.state = SHIP_STATES.FAILED;
@@ -158,8 +160,13 @@ export class Ship {
       }
 
       case SHIP_STATES.UNLOADING: {
+        // Cargo operations require an assigned crane covering this berth
+        if (!this.assignedCrane) {
+          break;
+        }
         const cargoDone = this.performCargoOperation(dt);
         if (cargoDone) {
+          this.assignedCrane.releaseShip();
           const prevBerth = this.assignedBerth;
           if (prevBerth) {
             prevBerth.release();
@@ -194,9 +201,9 @@ export class Ship {
       case SHIP_STATES.WAITING:
         return urgent ? 'URGENT' : 'UNSCHEDULED';
       case SHIP_STATES.DOCKING:
-        return 'SCHEDULED';
+        return this.assignedCrane ? 'CRANE SET' : 'SCHEDULED';
       case SHIP_STATES.UNLOADING:
-        return 'DOCKED';
+        return this.assignedCrane ? 'UNLOADING' : 'NEED CRANE';
       case SHIP_STATES.DEPARTING:
         return 'DEPARTING';
       case SHIP_STATES.CLEARED:

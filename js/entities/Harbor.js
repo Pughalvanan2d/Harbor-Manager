@@ -55,6 +55,39 @@ export class Harbor {
     return { ok: true };
   }
 
+  assignCraneToShip(crane, ship) {
+    if (!crane || !ship) {
+      return { ok: false, reason: 'Invalid crane or ship.' };
+    }
+    if (!crane.isAvailable() && crane.assignedShip !== ship) {
+      return {
+        ok: false,
+        reason: `Crane ${crane.id} is busy with ${crane.assignedShip.name}.`,
+      };
+    }
+    if (ship.state !== SHIP_STATES.DOCKING && ship.state !== SHIP_STATES.UNLOADING) {
+      return {
+        ok: false,
+        reason: `${ship.name} must be scheduled to a berth before assigning a crane.`,
+      };
+    }
+    if (ship.assignedCrane && ship.assignedCrane !== crane) {
+      return {
+        ok: false,
+        reason: `${ship.name} already has Crane ${ship.assignedCrane.id} assigned.`,
+      };
+    }
+    if (!crane.canServiceBerth(ship.assignedBerth)) {
+      return {
+        ok: false,
+        reason: `Working zone violation: Crane ${crane.id} only services ${crane.berth.label} (ship is at ${ship.destinationLabel}).`,
+      };
+    }
+
+    crane.assignShip(ship);
+    return { ok: true };
+  }
+
   updateLayout(canvasWidth, canvasHeight) {
     for (const berth of this.berths) {
       berth.updateLayout(canvasWidth, canvasHeight);

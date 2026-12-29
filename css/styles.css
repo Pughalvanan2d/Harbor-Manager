@@ -153,8 +153,8 @@ body {
   position: absolute;
   bottom: 14px;
   right: 14px;
-  width: 270px;
-  max-height: 210px;
+  width: 285px;
+  max-height: 290px;
   display: flex;
   flex-direction: column;
   background: rgba(7, 19, 31, 0.88);
@@ -256,9 +256,17 @@ body {
 }
 
 .sched-status.SCHEDULED,
-.sched-status.DOCKED {
+.sched-status.DOCKED,
+.sched-status.UNLOADING,
+.sched-status.AVAIL {
   background: rgba(34, 197, 94, 0.24);
   color: #bbf7d0;
+}
+
+.sched-status.NEEDCRANE,
+.sched-status.BUSY {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
 }
 
 /* Overlays */
