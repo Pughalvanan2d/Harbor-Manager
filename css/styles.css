@@ -264,7 +264,8 @@ body {
 }
 
 .sched-status.NEEDCRANE,
-.sched-status.BUSY {
+.sched-status.BUSY,
+.sched-status.HOLDSHORT {
   background: rgba(245, 158, 11, 0.25);
   color: #fde68a;
 }

@@ -53,7 +53,14 @@ export class Renderer {
       return;
     }
 
-    this.#drawBerthsAndCranes(ctx, harbor.berths, selectedShip, selectedCrane, hoverPos);
+    this.#drawBerthsAndCranes(
+      ctx,
+      harbor.berths,
+      harbor.ships,
+      selectedShip,
+      selectedCrane,
+      hoverPos
+    );
 
     if (selectedShip && hoverPos) {
       this.#drawPreviewRoute(ctx, selectedShip, hoverPos);
@@ -365,10 +372,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  #drawBerthsAndCranes(ctx, berths, selectedShip, selectedCrane, hoverPos) {
+  #drawBerthsAndCranes(ctx, berths, ships, selectedShip, selectedCrane, hoverPos) {
     for (const berth of berths) {
       const crane = berth.crane;
-      const available = berth.isAvailable();
+      const dockStatus = berth.getDockStatus(ships);
+      const available = dockStatus === 'OPEN';
       const isHovered = hoverPos ? berth.containsPoint(hoverPos.x, hoverPos.y) : false;
       const isCraneSelected = crane === selectedCrane;
       const isCraneHovered = hoverPos ? crane.containsPoint(hoverPos.x, hoverPos.y) : false;
@@ -406,23 +414,43 @@ export class Renderer {
       ctx.lineTo(crane.maxRailOffset + 18, railY + 6);
       ctx.stroke();
 
-      // 2. Berth water slip
-      ctx.fillStyle = available
-        ? isHovered && selectedShip
-          ? 'rgba(34, 197, 94, 0.32)'
-          : 'rgba(34, 197, 94, 0.14)'
-        : 'rgba(245, 158, 11, 0.16)';
-      ctx.strokeStyle = available
-        ? selectedShip
-          ? '#4ade80'
-          : 'rgba(74, 222, 128, 0.65)'
-        : 'rgba(245, 158, 11, 0.75)';
+      // 2. Berth water slip & docking status indicator
+      const isBlocked = dockStatus === 'BLOCKED';
+      ctx.fillStyle = isBlocked
+        ? 'rgba(239, 68, 68, 0.20)'
+        : available
+          ? isHovered && selectedShip
+            ? 'rgba(34, 197, 94, 0.32)'
+            : 'rgba(34, 197, 94, 0.14)'
+          : 'rgba(245, 158, 11, 0.16)';
+      ctx.strokeStyle = isBlocked
+        ? '#ef4444'
+        : available
+          ? selectedShip
+            ? '#4ade80'
+            : 'rgba(74, 222, 128, 0.65)'
+          : 'rgba(245, 158, 11, 0.75)';
       ctx.lineWidth = isHovered && selectedShip ? 2.5 : 1.75;
 
       ctx.beginPath();
       ctx.roundRect(-berth.width / 2, -berth.height / 2, berth.width, berth.height, 6);
       ctx.fill();
       ctx.stroke();
+
+      // Docking signal light (Green = OPEN, Amber = RESERVED/OCCUPIED, Red = BLOCKED)
+      const signalColor = isBlocked ? '#ef4444' : available ? '#22c55e' : '#f59e0b';
+      ctx.fillStyle = signalColor;
+      ctx.beginPath();
+      ctx.arc(berth.width / 2 - 7, -berth.height / 2 + 7, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Docking status text inside slip when empty/blocked/reserved
+      if (dockStatus !== 'OCCUPIED') {
+        ctx.fillStyle = isBlocked ? '#fecaca' : available ? '#86efac' : '#fde68a';
+        ctx.font = '800 8.5px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(dockStatus, 0, 3);
+      }
 
       // 3. Dock Apron Container Drop Pad & Placed Stack
       const dropPadY = -berth.height / 2 - 26;

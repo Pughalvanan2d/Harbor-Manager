@@ -47,7 +47,15 @@ export class Harbor {
     if (!berth.isAvailable() && berth.occupiedBy !== ship) {
       return {
         ok: false,
-        reason: `${berth.label} is already reserved by ${berth.occupiedBy.name}.`,
+        reason: berth.isBlocked
+          ? `${berth.label} is blocked and closed to traffic.`
+          : `${berth.label} is already reserved by ${berth.occupiedBy.name}.`,
+      };
+    }
+    if (!berth.isDockingAreaClear(this.ships, ship)) {
+      return {
+        ok: false,
+        reason: `${berth.label} docking area is currently blocked by another vessel.`,
       };
     }
 
@@ -127,7 +135,7 @@ export class Harbor {
 
     // 3. Update ships (routes, patience timers, docking, cargo operations)
     for (const ship of this.ships) {
-      ship.update(dt, canvasWidth, canvasHeight, this.level.currentDrift);
+      ship.update(dt, canvasWidth, canvasHeight, this.level.currentDrift, this.ships);
 
       if (ship.state === SHIP_STATES.CLEARED) {
         this.shipsCleared += 1;

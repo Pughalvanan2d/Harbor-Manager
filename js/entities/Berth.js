@@ -14,6 +14,7 @@ export class Berth {
     this.width = 76;
     this.height = 36;
     this.occupiedBy = null;
+    this.isBlocked = false;
     this.crane = new Crane(this);
   }
 
@@ -23,7 +24,36 @@ export class Berth {
   }
 
   isAvailable() {
-    return this.occupiedBy === null;
+    return this.occupiedBy === null && !this.isBlocked;
+  }
+
+  /**
+   * Checks whether the berth slip is physically clear of other vessels
+   * so a docking ship never enters a blocked or occupied docking area.
+   */
+  isDockingAreaClear(ships = [], requestingShip = null) {
+    if (this.isBlocked) return false;
+    if (this.occupiedBy !== null && this.occupiedBy !== requestingShip) {
+      return false;
+    }
+
+    for (const other of ships) {
+      if (other === requestingShip) continue;
+      const dist = Math.hypot(other.x - this.x, other.y - this.y);
+      if (dist < Math.max(this.width, this.height) * 0.72) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  getDockStatus(ships = []) {
+    if (this.isBlocked) return 'BLOCKED';
+    if (this.occupiedBy) {
+      return this.occupiedBy.state === 'UNLOADING' ? 'OCCUPIED' : 'RESERVED';
+    }
+    if (!this.isDockingAreaClear(ships, null)) return 'BLOCKED';
+    return 'OPEN';
   }
 
   assignShip(ship) {

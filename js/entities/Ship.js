@@ -38,6 +38,7 @@ export class Ship {
 
     this.assignedBerth = null;
     this.assignedCrane = null;
+    this.isHoldingShort = false;
     this.patienceRemaining = typeConfig.patience;
     this.maxPatience = typeConfig.patience;
     this.unloadProgress = 0;
@@ -96,7 +97,7 @@ export class Ship {
     return this.unloadProgress >= 1;
   }
 
-  update(dt, canvasWidth, canvasHeight, currentDrift = 0) {
+  update(dt, canvasWidth, canvasHeight, currentDrift = 0, allShips = []) {
     if (this.collisionCooldown > 0) {
       this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
     }
@@ -147,6 +148,14 @@ export class Ship {
             y: this.assignedBerth.y,
           };
         }
+
+        // Prevent entering a blocked or occupied docking area at the final slip entry
+        const atFinalEntry = this.routeIndex >= this.route.length - 1;
+        if (atFinalEntry && !this.assignedBerth.isDockingAreaClear(allShips, this)) {
+          this.isHoldingShort = true;
+          break;
+        }
+        this.isHoldingShort = false;
 
         const docked = this.#followRoute(dt, 8, 0.92);
         if (docked) {
@@ -201,6 +210,7 @@ export class Ship {
       case SHIP_STATES.WAITING:
         return urgent ? 'URGENT' : 'UNSCHEDULED';
       case SHIP_STATES.DOCKING:
+        if (this.isHoldingShort) return 'HOLD SHORT';
         return this.assignedCrane ? 'CRANE SET' : 'SCHEDULED';
       case SHIP_STATES.UNLOADING:
         return this.assignedCrane ? 'UNLOADING' : 'NEED CRANE';
@@ -269,7 +279,9 @@ export class Ship {
       this.angle += Math.sign(angleDiff) * turnRate;
     }
 
-    const step = Math.min(dist, this.type.speed * dt);
+    const isFinalWaypoint = this.routeIndex >= this.route.length - 1;
+    const brakeFactor = isFinalWaypoint && dist < 32 ? Math.max(0.45, dist / 32) : 1.0;
+    const step = Math.min(dist, this.type.speed * brakeFactor * dt);
     this.x += (dx / dist) * step;
     this.y += (dy / dist) * step;
     return false;
