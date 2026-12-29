@@ -42,7 +42,8 @@ export class Harbor {
     };
     this.recentCraneConflictTimer = 0;
 
-    // Tutorial progression (Level 1)
+    // Dynamic traffic & temporary dock restriction timer (Level 2)
+    this.dynamicEventTimer = levelConfig.dynamicTraffic ? 14.0 : Infinity;
     this.tutorialStep = levelConfig.isTutorial ? 1 : 0;
     this.tutorialScheduledOnce = false;
     this.tutorialCraneOnce = false;
@@ -174,13 +175,32 @@ export class Harbor {
     // Crane efficiency slows slightly under critical congestion
     const craneDt = this.congestionLevel === 'CRITICAL' ? dt * 0.8 : dt;
 
-    // 1. Update cranes & track placed cargo containers
+    // 1. Update cranes, berth restrictions, & track placed cargo containers
     for (const berth of this.berths) {
+      const wasBlocked = berth.isBlocked;
+      berth.updateRestrictionTimers(dt);
+      if (wasBlocked && !berth.isBlocked) {
+        this.events.push({ type: 'DOCK_REOPENED', berth });
+      }
       const prevPlaced = berth.crane.placedContainers;
       berth.crane.update(craneDt);
       const deltaPlaced = berth.crane.placedContainers - prevPlaced;
       if (deltaPlaced > 0) {
         this.totalCargoUnloaded += deltaPlaced;
+      }
+    }
+
+    if (this.level.dynamicTraffic) {
+      this.dynamicEventTimer -= dt;
+      if (this.dynamicEventTimer <= 0) {
+        this.dynamicEventTimer = 18.0;
+        const candidate = this.berths.find(
+          (b) => b.isAvailable() && b.warningTimer === 0
+        );
+        if (candidate) {
+          candidate.warningTimer = 4.5;
+          this.events.push({ type: 'DOCK_RESTRICTION_WARNING', berth: candidate });
+        }
       }
     }
 

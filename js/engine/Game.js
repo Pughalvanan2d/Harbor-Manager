@@ -101,7 +101,13 @@ export class Game {
 
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
-      if (ev.type === 'TUTORIAL_FEEDBACK') {
+      if (ev.type === 'DOCK_RESTRICTION_WARNING') {
+        this.#setStatus(
+          `WARNING: ${ev.berth.label} closing in ${Math.ceil(ev.berth.warningTimer)}s! Reroute arriving ships.`
+        );
+      } else if (ev.type === 'DOCK_REOPENED') {
+        this.#setStatus(`${ev.berth.label} restriction cleared and reopened.`);
+      } else if (ev.type === 'TUTORIAL_FEEDBACK') {
         this.#setStatus(ev.message);
       } else if (ev.type === 'CONGESTION_WARNING') {
         this.#setStatus(

@@ -15,7 +15,24 @@ export class Berth {
     this.height = 36;
     this.occupiedBy = null;
     this.isBlocked = false;
+    this.warningTimer = 0;
+    this.restrictionTimer = 0;
     this.crane = new Crane(this);
+  }
+
+  updateRestrictionTimers(dt) {
+    if (this.warningTimer > 0) {
+      this.warningTimer = Math.max(0, this.warningTimer - dt);
+      if (this.warningTimer === 0 && this.occupiedBy === null) {
+        this.restrictionTimer = 10.0;
+        this.isBlocked = true;
+      }
+    } else if (this.restrictionTimer > 0) {
+      this.restrictionTimer = Math.max(0, this.restrictionTimer - dt);
+      if (this.restrictionTimer === 0) {
+        this.isBlocked = false;
+      }
+    }
   }
 
   updateLayout(canvasWidth, canvasHeight) {

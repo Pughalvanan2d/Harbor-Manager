@@ -447,11 +447,22 @@ export class Renderer {
       ctx.fill();
 
       // Docking status text inside slip when empty/blocked/reserved
-      if (dockStatus !== 'OCCUPIED') {
+      if (berth.warningTimer > 0) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = '800 8.5px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`CLOSING ${Math.ceil(berth.warningTimer)}s`, 0, 3);
+      } else if (dockStatus !== 'OCCUPIED') {
         ctx.fillStyle = isBlocked ? '#fecaca' : available ? '#86efac' : '#fde68a';
         ctx.font = '800 8.5px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(dockStatus, 0, 3);
+        ctx.fillText(
+          isBlocked && berth.restrictionTimer > 0
+            ? `BLOCKED ${Math.ceil(berth.restrictionTimer)}s`
+            : dockStatus,
+          0,
+          3
+        );
       }
 
       // 3. Dock Apron Container Drop Pad & Placed Stack
