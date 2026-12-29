@@ -362,6 +362,12 @@ export class Game {
       this.dom.congestionBanner.classList.add('hidden');
     }
 
+    // Recalculate canvas dimensions after sidebar visibility changes
+    this.renderer.resize();
+    if (this.harbor) {
+      this.harbor.updateLayout(this.renderer.width, this.renderer.height);
+    }
+
     this.dom.overlayMenu.classList.toggle('hidden', nextState !== GAME_STATES.MENU);
     this.dom.overlayInstructions.classList.toggle('hidden', nextState !== 'INSTRUCTIONS');
     this.dom.overlayLevels.classList.toggle('hidden', nextState !== GAME_STATES.LEVEL_SELECT);

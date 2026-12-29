@@ -30,7 +30,15 @@ body {
 
 #app {
   position: relative;
+  display: flex;
   width: 100%;
+  height: 100%;
+}
+
+.canvas-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   height: 100%;
 }
 
@@ -176,19 +184,15 @@ body {
   z-index: 10;
 }
 
-/* Vessel Schedule Panel */
+/* Vessel Schedule Panel (Docked Right Sidebar — Never Overlaps Harbor) */
 .schedule-panel {
-  position: absolute;
-  bottom: 14px;
-  right: 14px;
-  width: 285px;
-  max-height: 290px;
+  width: 280px;
+  flex-shrink: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: rgba(7, 19, 31, 0.88);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  backdrop-filter: blur(6px);
+  background: #07131f;
+  border-left: 1px solid var(--border-subtle);
   z-index: 10;
   overflow: hidden;
 }
