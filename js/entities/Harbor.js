@@ -237,7 +237,11 @@ export class Harbor {
 
     if (this.level.emergencyArrivals) {
       this.emergencyTimer -= dt;
-      if (this.emergencyTimer <= 0 && activeShips.length < this.level.maxConcurrentShips + 1) {
+      if (
+        this.emergencyTimer <= 0 &&
+        this.shipsCleared + activeShips.length < this.level.targetShips &&
+        activeShips.length < this.level.maxConcurrentShips
+      ) {
         this.emergencyTimer = 26.0;
         const emergencyShip = this.spawnShip(canvasWidth, canvasHeight, 'PRIORITY', true);
         this.events.push({ type: 'EMERGENCY_ARRIVAL', ship: emergencyShip });

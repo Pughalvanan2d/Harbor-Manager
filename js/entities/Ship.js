@@ -133,7 +133,7 @@ export class Ship {
         }
 
         // Patience ticks slowly while docking
-        this.patienceRemaining -= dt * 0.35;
+        this.patienceRemaining -= dt * 0.25;
         if (this.patienceRemaining <= 0) {
           this.assignedCrane?.releaseShip();
           this.assignedBerth.release();
