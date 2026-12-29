@@ -52,7 +52,12 @@ export class Harbor {
   }
 
   get isComplete() {
-    return this.shipsCleared >= this.level.targetShips && this.reputation > 0;
+    return (
+      this.cargoCompletedCount >= this.level.targetShips &&
+      this.shipsCleared >= this.level.targetShips &&
+      this.remainingTime > 0 &&
+      this.reputation > 0
+    );
   }
 
   get isGameOver() {
@@ -223,7 +228,10 @@ export class Harbor {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnShip(canvasWidth, canvasHeight);
-        this.spawnTimer = this.level.spawnInterval;
+        // Final surge on Level 2 when nearing completion
+        const surgeFactor =
+          this.level.id === 2 && this.shipsCleared >= this.level.targetShips - 4 ? 0.8 : 1.0;
+        this.spawnTimer = this.level.spawnInterval * surgeFactor;
       }
     }
 
