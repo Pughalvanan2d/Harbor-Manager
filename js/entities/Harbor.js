@@ -22,6 +22,7 @@ export class Harbor {
     this.collisionCount = 0;
 
     this.collisionAlerts = [];
+    this.completionAlerts = [];
     this.events = [];
   }
 
@@ -137,6 +138,21 @@ export class Harbor {
     for (const ship of this.ships) {
       ship.update(dt, canvasWidth, canvasHeight, this.level.currentDrift, this.ships);
 
+      if (ship.justCompletedCargo) {
+        ship.justCompletedCargo = false;
+        this.completionAlerts.push({
+          x: ship.x,
+          y: ship.y,
+          label: `${ship.operationType} COMPLETE`,
+          ttl: 1.5,
+          maxTtl: 1.5,
+        });
+        this.events.push({
+          type: 'CARGO_COMPLETE',
+          ship,
+        });
+      }
+
       if (ship.state === SHIP_STATES.CLEARED) {
         this.shipsCleared += 1;
         this.funds += ship.type.reward;
@@ -203,6 +219,11 @@ export class Harbor {
       alert.ttl -= dt;
     }
     this.collisionAlerts = this.collisionAlerts.filter((a) => a.ttl > 0);
+
+    for (const alert of this.completionAlerts) {
+      alert.ttl -= dt;
+    }
+    this.completionAlerts = this.completionAlerts.filter((a) => a.ttl > 0);
   }
 
   #checkTrafficCollisions() {

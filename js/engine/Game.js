@@ -101,7 +101,11 @@ export class Game {
 
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
-      if (ev.type === 'SHIP_CLEARED') {
+      if (ev.type === 'CARGO_COMPLETE') {
+        this.#setStatus(
+          `${ev.ship.name} ${ev.ship.operationType.toLowerCase()} complete (100%). Departing via Outbound Lane.`
+        );
+      } else if (ev.type === 'SHIP_CLEARED') {
         this.#setStatus(`${ev.ship.name} cleared (+$${ev.reward}).`);
       } else if (ev.type === 'SHIP_FAILED') {
         if (this.selectedShip === ev.ship) this.selectedShip = null;

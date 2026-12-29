@@ -74,6 +74,7 @@ export class Renderer {
     }
 
     this.#drawCollisionAlerts(ctx, harbor.collisionAlerts);
+    this.#drawCompletionAlerts(ctx, harbor.completionAlerts);
     this.#drawZoneLegend(ctx);
   }
 
@@ -644,7 +645,20 @@ export class Renderer {
     const barY = ship.y - Math.max(length, width) * 0.55 - 8;
 
     if (ship.state === SHIP_STATES.UNLOADING) {
-      this.#drawBar(ctx, barX, barY, barW, barH, ship.unloadProgress, '#22c55e');
+      const pct = Math.round(ship.unloadProgress * 100);
+      const barColor = ship.assignedCrane ? '#22c55e' : '#f59e0b';
+      this.#drawBar(ctx, barX, barY, barW, barH, ship.unloadProgress, barColor);
+
+      ctx.save();
+      ctx.fillStyle = ship.assignedCrane ? '#bbf7d0' : '#fde68a';
+      ctx.font = '700 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        ship.assignedCrane ? `${ship.operationType} ${pct}%` : 'AWAITING CRANE',
+        ship.x,
+        barY - 4
+      );
+      ctx.restore();
     } else if (ship.state === SHIP_STATES.WAITING || ship.state === SHIP_STATES.DOCKING) {
       const ratio = Math.max(0, ship.patienceRemaining / ship.maxPatience);
       const barColor = ratio > 0.5 ? '#38bdf8' : ratio > 0.25 ? '#f59e0b' : '#ef4444';
@@ -727,6 +741,28 @@ export class Renderer {
       ctx.font = '800 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(isCollision ? 'COLLISION!' : 'NEAR MISS', alert.x, alert.y - radius - 4);
+    }
+    ctx.restore();
+  }
+
+  #drawCompletionAlerts(ctx, alerts) {
+    if (!alerts || alerts.length === 0) return;
+    ctx.save();
+    for (const alert of alerts) {
+      const progress = 1 - alert.ttl / alert.maxTtl;
+      const alpha = Math.max(0, alert.ttl / alert.maxTtl);
+      const radius = 14 + progress * 28;
+
+      ctx.strokeStyle = `rgba(34, 197, 94, ${alpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(alert.x, alert.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(187, 247, 208, ${alpha})`;
+      ctx.font = '800 10.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(alert.label, alert.x, alert.y - radius - 5);
     }
     ctx.restore();
   }

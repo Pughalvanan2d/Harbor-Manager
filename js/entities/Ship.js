@@ -21,6 +21,7 @@ export class Ship {
     this.priorityLabel = typeConfig.priorityLabel || 'Standard';
     this.sizeClass = typeConfig.sizeClass || 'Medium';
     this.cargoType = typeConfig.cargoType || 'General Cargo';
+    this.operationType = Math.random() < 0.45 ? 'LOAD' : 'UNLOAD';
     this.cargoUnits = typeConfig.cargoUnits || 100;
     this.cargoRemaining = this.cargoUnits;
 
@@ -169,12 +170,13 @@ export class Ship {
       }
 
       case SHIP_STATES.UNLOADING: {
-        // Cargo operations require an assigned crane covering this berth
+        // Cargo operations (LOAD or UNLOAD) require an assigned crane covering this berth
         if (!this.assignedCrane) {
           break;
         }
         const cargoDone = this.performCargoOperation(dt);
         if (cargoDone) {
+          this.justCompletedCargo = true;
           this.assignedCrane.releaseShip();
           const prevBerth = this.assignedBerth;
           if (prevBerth) {
@@ -213,7 +215,7 @@ export class Ship {
         if (this.isHoldingShort) return 'HOLD SHORT';
         return this.assignedCrane ? 'CRANE SET' : 'SCHEDULED';
       case SHIP_STATES.UNLOADING:
-        return this.assignedCrane ? 'UNLOADING' : 'NEED CRANE';
+        return this.assignedCrane ? `${this.operationType}ING` : 'NEED CRANE';
       case SHIP_STATES.DEPARTING:
         return 'DEPARTING';
       case SHIP_STATES.CLEARED:
@@ -226,7 +228,8 @@ export class Ship {
   }
 
   getSummary() {
-    return `${this.name} [${this.priority} ${this.priorityLabel}] • ${this.getSchedulingStatus()} • Dest: ${this.destinationLabel} (${this.cargoRemaining}t ${this.cargoType})`;
+    const pct = Math.round(this.unloadProgress * 100);
+    return `${this.name} [${this.priority}] • ${this.operationType} ${pct}% • ${this.getSchedulingStatus()} • Dest: ${this.destinationLabel}`;
   }
 
   containsPoint(px, py) {

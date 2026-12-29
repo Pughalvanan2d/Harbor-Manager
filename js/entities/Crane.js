@@ -65,7 +65,7 @@ export class Crane {
       return `RESERVED → ${this.assignedShip.name}`;
     }
     if (this.assignedShip.state === SHIP_STATES.UNLOADING) {
-      return `${this.state} → ${this.assignedShip.name}`;
+      return `${this.assignedShip.operationType} (${this.state}) → ${this.assignedShip.name}`;
     }
     return this.state;
   }
@@ -153,7 +153,11 @@ export class Crane {
     }
 
     // 3. Operational cargo cycle: PICKUP -> TRANSFER -> PLACING
+    // Direction depends on ship.operationType ('UNLOAD': ship 1 -> dock 0; 'LOAD': dock 0 -> ship 1)
     const speed = (this.berth.craneSpeed || 1.0) * 1.35;
+    const isLoad = this.assignedShip.operationType === 'LOAD';
+    const pickupTrolley = isLoad ? 0 : 1;
+    const dropTrolley = isLoad ? 1 : 0;
 
     if (this.state === CRANE_STATES.IDLE || this.state === CRANE_STATES.MOVING) {
       this.state = CRANE_STATES.PICKUP;
@@ -163,10 +167,11 @@ export class Crane {
     }
 
     if (this.state === CRANE_STATES.PICKUP) {
-      // Move trolley out over ship hold (trolleyPos -> 1), then lower & grab
-      if (this.trolleyPos < 1) {
-        this.trolleyPos = Math.min(1, this.trolleyPos + dt * speed * 1.4);
+      const distToPickup = pickupTrolley - this.trolleyPos;
+      if (Math.abs(distToPickup) > 0.02) {
+        this.trolleyPos += Math.sign(distToPickup) * Math.min(Math.abs(distToPickup), dt * speed * 1.4);
       } else if (!this.carryingContainer) {
+        this.trolleyPos = pickupTrolley;
         this.hoistDepth = Math.min(1, this.hoistDepth + dt * speed * 2.6);
         if (this.hoistDepth >= 1) {
           this.carryingContainer = true;
@@ -178,13 +183,14 @@ export class Crane {
         }
       }
     } else if (this.state === CRANE_STATES.TRANSFER) {
-      // Carry container from ship (1) to dock apron drop pad (0)
-      this.trolleyPos = Math.max(0, this.trolleyPos - dt * speed * 1.25);
-      if (this.trolleyPos <= 0) {
+      const distToDrop = dropTrolley - this.trolleyPos;
+      if (Math.abs(distToDrop) > 0.02) {
+        this.trolleyPos += Math.sign(distToDrop) * Math.min(Math.abs(distToDrop), dt * speed * 1.25);
+      } else {
+        this.trolleyPos = dropTrolley;
         this.state = CRANE_STATES.PLACING;
       }
     } else if (this.state === CRANE_STATES.PLACING) {
-      // Lower container onto dock pad, release, and raise spreader
       if (this.carryingContainer) {
         this.hoistDepth = Math.min(1, this.hoistDepth + dt * speed * 2.8);
         if (this.hoistDepth >= 1) {
