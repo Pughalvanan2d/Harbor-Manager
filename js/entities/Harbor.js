@@ -12,14 +12,20 @@ export class Harbor {
     this.reputation = 100;
     this.funds = levelConfig.startingFunds;
     this.shiftSeconds = 0;
+    this.timeLimit = levelConfig.timeLimit || 240;
+    this.remainingTime = this.timeLimit;
 
     this.spawnTimer = 1.2; // Spawn first ship quickly
     this.totalSpawned = 0;
+    this.scheduledCount = 0;
+    this.dockedCount = 0;
+    this.cargoCompletedCount = 0;
     this.shipsCleared = 0;
     this.shipsFailed = 0;
     this.totalCargoUnloaded = 0;
     this.nearMissCount = 0;
     this.collisionCount = 0;
+    this.congestionIncidents = 0;
 
     this.collisionAlerts = [];
     this.completionAlerts = [];
@@ -48,7 +54,16 @@ export class Harbor {
   }
 
   get isGameOver() {
-    return this.reputation <= 0;
+    return this.reputation <= 0 || this.remainingTime <= 0;
+  }
+
+  getObjectives() {
+    const target = this.level.targetShips;
+    return [
+      { id: 'schedule', label: `Schedule Ships`, current: Math.min(target, this.scheduledCount), target },
+      { id: 'dock', label: `Dock Vessels`, current: Math.min(target, this.dockedCount), target },
+      { id: 'cargo', label: `Complete Cargo`, current: Math.min(target, this.cargoCompletedCount), target },
+    ];
   }
 
   assignShipToBerth(ship, berth) {
@@ -77,7 +92,11 @@ export class Harbor {
       };
     }
 
+    const wasUnscheduled = ship.state === SHIP_STATES.APPROACHING || ship.state === SHIP_STATES.WAITING;
     ship.assignBerth(berth);
+    if (wasUnscheduled) {
+      this.scheduledCount += 1;
+    }
     if (this.level.isTutorial && !this.tutorialScheduledOnce) {
       this.tutorialScheduledOnce = true;
       this.tutorialStep = Math.max(this.tutorialStep, 2);
@@ -145,6 +164,7 @@ export class Harbor {
     // Congestion affects operating time (shift clock ticks faster under heavy congestion)
     const timePressure = 1 + (this.congestionScore / 180);
     this.shiftSeconds += dt * timePressure;
+    this.remainingTime = Math.max(0, this.timeLimit - this.shiftSeconds);
     this.updateLayout(canvasWidth, canvasHeight);
 
     if (this.recentCraneConflictTimer > 0) {
@@ -182,10 +202,16 @@ export class Harbor {
 
     // 3. Update ships (routes, patience timers, docking, cargo operations)
     for (const ship of this.ships) {
+      const prevState = ship.state;
       ship.update(craneDt, canvasWidth, canvasHeight, this.level.currentDrift, this.ships);
+
+      if (prevState === SHIP_STATES.DOCKING && ship.state === SHIP_STATES.UNLOADING) {
+        this.dockedCount += 1;
+      }
 
       if (ship.justCompletedCargo) {
         ship.justCompletedCargo = false;
+        this.cargoCompletedCount += 1;
         this.completionAlerts.push({
           x: ship.x,
           y: ship.y,
@@ -348,6 +374,7 @@ export class Harbor {
       (this.congestionLevel === 'HIGH' || this.congestionLevel === 'CRITICAL') &&
       prevLevel !== this.congestionLevel
     ) {
+      this.congestionIncidents += 1;
       this.events.push({
         type: 'CONGESTION_WARNING',
         level: this.congestionLevel,

@@ -371,17 +371,29 @@ export class Game {
       );
     } else if (state === GAME_STATES.LEVEL_COMPLETE) {
       const hasNext = this.currentLevelIndex < LEVELS.length - 1;
-      this.dom.modalEyebrow.textContent = 'SHIFT COMPLETE';
-      this.dom.modalTitle.textContent = `${level.name} Cleared`;
-      this.dom.modalMessage.textContent = `Cleared ${this.harbor.shipsCleared} vessels with ${this.harbor.reputation}% reputation and $${this.harbor.funds} port funds.`;
+      const remMins = String(Math.floor(this.harbor.remainingTime / 60)).padStart(2, '0');
+      const remSecs = String(Math.floor(this.harbor.remainingTime % 60)).padStart(2, '0');
+      this.dom.modalEyebrow.textContent = 'SHIFT RESULTS';
+      this.dom.modalTitle.textContent = `${level.name} Complete`;
+      this.dom.modalMessage.textContent =
+        `Completed Ships: ${this.harbor.shipsCleared}/${level.targetShips} • ` +
+        `Cargo Ops: ${this.harbor.cargoCompletedCount} • ` +
+        `Congestion Incidents: ${this.harbor.congestionIncidents} • ` +
+        `Time Left: ${remMins}:${remSecs} • ` +
+        `Score: $${this.harbor.funds} (${Math.round(this.harbor.reputation)}% Rep)`;
 
       if (hasNext) {
         actions.appendChild(
-          this.#createBtn('Next Harbor', 'primary-btn', () =>
+          this.#createBtn('Proceed to Level 2', 'primary-btn', () =>
             this.startLevel(this.currentLevelIndex + 1)
           )
         );
       }
+      actions.appendChild(
+        this.#createBtn('Restart Level', 'ghost-btn', () =>
+          this.startLevel(this.currentLevelIndex)
+        )
+      );
       actions.appendChild(
         this.#createBtn('Level Select', 'ghost-btn', () =>
           this.#setState(GAME_STATES.LEVEL_SELECT)
@@ -470,8 +482,8 @@ export class Game {
       this.dom.congestionBanner.classList.add('hidden');
     }
 
-    const mins = String(Math.floor(this.harbor.shiftSeconds / 60)).padStart(2, '0');
-    const secs = String(Math.floor(this.harbor.shiftSeconds % 60)).padStart(2, '0');
+    const mins = String(Math.floor(this.harbor.remainingTime / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.harbor.remainingTime % 60)).padStart(2, '0');
     this.dom.hudTime.textContent = `${mins}:${secs}`;
 
     this.#syncSchedulePanel();
