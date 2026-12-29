@@ -202,6 +202,26 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.objectives-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+
+.objective-item {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+
+.objective-item.done {
+  color: #86efac;
+  font-weight: 700;
+}
+
 .schedule-list {
   display: flex;
   flex-direction: column;

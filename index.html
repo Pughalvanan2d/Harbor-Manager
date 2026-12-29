@@ -26,15 +26,23 @@
           <span id="hud-funds" class="hud-value">$0</span>
         </div>
         <div class="hud-stat">
-          <span class="hud-label">SHIPS CLEARED</span>
+          <span class="hud-label">SHIPS</span>
           <span id="hud-cleared" class="hud-value">0 / 0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">CRANES AVAIL</span>
+          <span id="hud-cranes" class="hud-value">0 / 0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">DOCKS</span>
+          <span id="hud-docks" class="hud-value">0 / 0</span>
         </div>
         <div class="hud-stat">
           <span class="hud-label">CONGESTION</span>
           <span id="hud-congestion" class="hud-value">CLEAR</span>
         </div>
         <div class="hud-stat">
-          <span class="hud-label">SHIFT TIME</span>
+          <span class="hud-label">TIME LEFT</span>
           <span id="hud-time" class="hud-value">00:00</span>
         </div>
       </div>
@@ -57,8 +65,10 @@
       <span id="status-text">Select an incoming ship, then click an available berth to assign docking.</span>
     </div>
 
-    <!-- Vessel Schedule & Crane Operations Panel -->
+    <!-- Vessel Schedule, Objectives & Crane Operations Panel -->
     <aside id="schedule-panel" class="schedule-panel hidden" aria-label="Operations Schedule">
+      <div class="schedule-header">OBJECTIVES</div>
+      <div id="objectives-list" class="objectives-list"></div>
       <div class="schedule-header">CRANE OPERATIONS</div>
       <div id="crane-list" class="schedule-list"></div>
       <div class="schedule-header">VESSEL SCHEDULE</div>

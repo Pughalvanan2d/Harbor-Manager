@@ -456,10 +456,15 @@ export class Game {
   #syncHud() {
     if (!this.harbor) return;
     const level = LEVELS[this.currentLevelIndex];
+    const availCranes = this.harbor.berths.filter((b) => b.crane.isAvailable()).length;
+    const occupiedDocks = this.harbor.berths.filter((b) => !b.isAvailable()).length;
+
     this.dom.hudLevel.textContent = `${level.id}. ${level.name}`;
     this.dom.hudReputation.textContent = `${Math.round(this.harbor.reputation)}%`;
     this.dom.hudFunds.textContent = `$${this.harbor.funds}`;
-    this.dom.hudCleared.textContent = `${this.harbor.shipsCleared} / ${level.targetShips}`;
+    this.dom.hudCleared.textContent = `${this.harbor.shipsCleared}/${level.targetShips} (${this.harbor.ships.length} act)`;
+    this.dom.hudCranes.textContent = `${availCranes} / ${this.harbor.berths.length}`;
+    this.dom.hudDocks.textContent = `${occupiedDocks} / ${this.harbor.berths.length}`;
     this.dom.hudCongestion.textContent = `${this.harbor.congestionLevel} (${this.harbor.congestionScore}%)`;
     this.dom.hudCongestion.style.color =
       this.harbor.congestionLevel === 'CRITICAL' || this.harbor.congestionLevel === 'HIGH'
@@ -500,6 +505,18 @@ export class Game {
   }
 
   #syncSchedulePanel() {
+    const objList = this.dom.objectivesList;
+    if (objList && this.harbor) {
+      objList.innerHTML = '';
+      for (const obj of this.harbor.getObjectives()) {
+        const done = obj.current >= obj.target;
+        const div = document.createElement('div');
+        div.className = `objective-item${done ? ' done' : ''}`;
+        div.innerHTML = `<span>${done ? '✓' : '○'} ${obj.label}</span><span>${obj.current}/${obj.target}</span>`;
+        objList.appendChild(div);
+      }
+    }
+
     const craneList = this.dom.craneList;
     if (craneList && this.harbor) {
       craneList.innerHTML = '';
@@ -587,6 +604,8 @@ export class Game {
       hudReputation: document.getElementById('hud-reputation'),
       hudFunds: document.getElementById('hud-funds'),
       hudCleared: document.getElementById('hud-cleared'),
+      hudCranes: document.getElementById('hud-cranes'),
+      hudDocks: document.getElementById('hud-docks'),
       hudCongestion: document.getElementById('hud-congestion'),
       hudTime: document.getElementById('hud-time'),
       tutorialBanner: document.getElementById('tutorial-banner'),
@@ -598,6 +617,7 @@ export class Game {
       statusBar: document.getElementById('status-bar'),
       statusText: document.getElementById('status-text'),
       schedulePanel: document.getElementById('schedule-panel'),
+      objectivesList: document.getElementById('objectives-list'),
       craneList: document.getElementById('crane-list'),
       scheduleList: document.getElementById('schedule-list'),
       overlayMenu: document.getElementById('overlay-menu'),
