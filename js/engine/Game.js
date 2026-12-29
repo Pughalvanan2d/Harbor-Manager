@@ -428,10 +428,23 @@ export class Game {
           this.#setState(GAME_STATES.LEVEL_SELECT)
         )
       );
+      actions.appendChild(
+        this.#createBtn('Main Menu', 'ghost-btn', () => {
+          this.harbor = null;
+          this.#setState(GAME_STATES.MENU);
+        })
+      );
     } else if (state === GAME_STATES.GAME_OVER) {
-      this.dom.modalEyebrow.textContent = 'PORT AUTHORITY SHUTDOWN';
-      this.dom.modalTitle.textContent = 'Reputation Collapsed';
-      this.dom.modalMessage.textContent = `${level.name} failed due to excessive delays or traffic incidents.`;
+      const timedOut = this.harbor && this.harbor.remainingTime <= 0;
+      this.dom.modalEyebrow.textContent = timedOut
+        ? 'SHIFT DEADLINE EXPIRED'
+        : 'PORT AUTHORITY SHUTDOWN';
+      this.dom.modalTitle.textContent = timedOut
+        ? 'Time Limit Reached'
+        : 'Reputation Collapsed';
+      this.dom.modalMessage.textContent = timedOut
+        ? `${level.name} shift ended with ${this.harbor.cargoCompletedCount}/${level.targetShips} cargo tasks completed and ${this.harbor.congestionIncidents} congestion incidents.`
+        : `${level.name} failed due to excessive delays, congestion, or traffic incidents.`;
 
       actions.appendChild(
         this.#createBtn('Retry Level', 'primary-btn', () =>
@@ -442,6 +455,12 @@ export class Game {
         this.#createBtn('Level Select', 'ghost-btn', () =>
           this.#setState(GAME_STATES.LEVEL_SELECT)
         )
+      );
+      actions.appendChild(
+        this.#createBtn('Main Menu', 'ghost-btn', () => {
+          this.harbor = null;
+          this.#setState(GAME_STATES.MENU);
+        })
       );
     }
   }
