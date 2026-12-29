@@ -85,9 +85,9 @@ export const LEVELS = [
     currentDrift: 0,
     allowedTypes: ['CARGO', 'TANKER', 'PRIORITY'],
     berths: [
-      { id: 'B1', label: 'Berth A1', nx: 0.24, ny: 0.20, angle: 0, craneSpeed: 1.0 },
-      { id: 'B2', label: 'Berth A2', nx: 0.50, ny: 0.20, angle: 0, craneSpeed: 1.0 },
-      { id: 'B3', label: 'Berth B1', nx: 0.76, ny: 0.20, angle: 0, craneSpeed: 1.05 },
+      { id: 'B1', label: 'Berth A1', nx: 0.26, ny: 0.29, angle: 0, craneSpeed: 1.0 },
+      { id: 'B2', label: 'Berth A2', nx: 0.50, ny: 0.29, angle: 0, craneSpeed: 1.0 },
+      { id: 'B3', label: 'Berth B1', nx: 0.74, ny: 0.29, angle: 0, craneSpeed: 1.05 },
     ],
   },
   {
@@ -101,10 +101,10 @@ export const LEVELS = [
     currentDrift: 6,
     allowedTypes: ['CARGO', 'TANKER', 'CONTAINER', 'PRIORITY'],
     berths: [
-      { id: 'B1', label: 'North 1', nx: 0.22, ny: 0.19, angle: 0, craneSpeed: 1.0 },
-      { id: 'B2', label: 'North 2', nx: 0.46, ny: 0.19, angle: 0, craneSpeed: 1.1 },
-      { id: 'B3', label: 'East 1', nx: 0.84, ny: 0.38, angle: Math.PI / 2, craneSpeed: 1.05 },
-      { id: 'B4', label: 'East 2', nx: 0.84, ny: 0.62, angle: Math.PI / 2, craneSpeed: 1.0 },
+      { id: 'B1', label: 'North 1', nx: 0.26, ny: 0.29, angle: 0, craneSpeed: 1.0 },
+      { id: 'B2', label: 'North 2', nx: 0.52, ny: 0.29, angle: 0, craneSpeed: 1.1 },
+      { id: 'B3', label: 'East 1', nx: 0.83, ny: 0.40, angle: Math.PI / 2, craneSpeed: 1.05 },
+      { id: 'B4', label: 'East 2', nx: 0.83, ny: 0.60, angle: Math.PI / 2, craneSpeed: 1.0 },
     ],
   },
   {
@@ -118,10 +118,10 @@ export const LEVELS = [
     currentDrift: 12,
     allowedTypes: ['CARGO', 'TANKER', 'CONTAINER', 'PRIORITY'],
     berths: [
-      { id: 'B1', label: 'Pier W1', nx: 0.16, ny: 0.34, angle: -Math.PI / 2, craneSpeed: 1.05 },
-      { id: 'B2', label: 'Pier W2', nx: 0.16, ny: 0.60, angle: -Math.PI / 2, craneSpeed: 1.05 },
-      { id: 'B3', label: 'North 1', nx: 0.42, ny: 0.19, angle: 0, craneSpeed: 1.15 },
-      { id: 'B4', label: 'North 2', nx: 0.68, ny: 0.19, angle: 0, craneSpeed: 1.1 },
+      { id: 'B1', label: 'Pier W1', nx: 0.17, ny: 0.40, angle: -Math.PI / 2, craneSpeed: 1.05 },
+      { id: 'B2', label: 'Pier W2', nx: 0.17, ny: 0.60, angle: -Math.PI / 2, craneSpeed: 1.05 },
+      { id: 'B3', label: 'North 1', nx: 0.40, ny: 0.29, angle: 0, craneSpeed: 1.15 },
+      { id: 'B4', label: 'North 2', nx: 0.66, ny: 0.29, angle: 0, craneSpeed: 1.1 },
     ],
   },
   {
@@ -135,11 +135,11 @@ export const LEVELS = [
     currentDrift: 15,
     allowedTypes: ['CARGO', 'TANKER', 'CONTAINER', 'PRIORITY'],
     berths: [
-      { id: 'B1', label: 'West 1', nx: 0.15, ny: 0.36, angle: -Math.PI / 2, craneSpeed: 1.1 },
-      { id: 'B2', label: 'West 2', nx: 0.15, ny: 0.62, angle: -Math.PI / 2, craneSpeed: 1.1 },
-      { id: 'B3', label: 'North 1', nx: 0.38, ny: 0.19, angle: 0, craneSpeed: 1.2 },
-      { id: 'B4', label: 'North 2', nx: 0.62, ny: 0.19, angle: 0, craneSpeed: 1.2 },
-      { id: 'B5', label: 'East 1', nx: 0.85, ny: 0.48, angle: Math.PI / 2, craneSpeed: 1.15 },
+      { id: 'B1', label: 'West 1', nx: 0.17, ny: 0.40, angle: -Math.PI / 2, craneSpeed: 1.1 },
+      { id: 'B2', label: 'West 2', nx: 0.17, ny: 0.60, angle: -Math.PI / 2, craneSpeed: 1.1 },
+      { id: 'B3', label: 'North 1', nx: 0.38, ny: 0.29, angle: 0, craneSpeed: 1.2 },
+      { id: 'B4', label: 'North 2', nx: 0.62, ny: 0.29, angle: 0, craneSpeed: 1.2 },
+      { id: 'B5', label: 'East 1', nx: 0.83, ny: 0.50, angle: Math.PI / 2, craneSpeed: 1.15 },
     ],
   },
 ];

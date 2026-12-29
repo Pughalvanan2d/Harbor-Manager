@@ -126,7 +126,8 @@ export class Ship {
             this.assignedBerth.release();
             this.assignedBerth = null;
           }
-          this.exitX = Math.max(80, Math.min(canvasWidth - 80, this.x));
+          // Depart through the Outbound Shipping Lane (right-center channel)
+          this.exitX = canvasWidth * (0.57 + Math.random() * 0.12);
           this.exitY = canvasHeight + 60;
           this.state = SHIP_STATES.DEPARTING;
         }

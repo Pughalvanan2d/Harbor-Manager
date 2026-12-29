@@ -1,5 +1,21 @@
 import { SHIP_STATES } from '../entities/Ship.js';
 
+const ZONES = {
+  HUD_CLEARANCE: 0.085,
+  YARD_BOTTOM: 0.185,
+  APRON_BOTTOM: 0.245,
+  ANCHORAGE_TOP: 0.60,
+  ANCHORAGE_BOTTOM: 0.77,
+  WEST_YARD_W: 0.075,
+  WEST_APRON_W: 0.125,
+  EAST_APRON_X: 0.875,
+  EAST_YARD_X: 0.925,
+  INBOUND_L: 0.29,
+  INBOUND_R: 0.45,
+  OUTBOUND_L: 0.55,
+  OUTBOUND_R: 0.71,
+};
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -25,15 +41,19 @@ export class Renderer {
     this.elapsed += dt;
     const ctx = this.ctx;
 
-    this.#drawWater(ctx);
+    const hasLeft = harbor ? harbor.berths.some((b) => b.nx < 0.22) : false;
+    const hasRight = harbor ? harbor.berths.some((b) => b.nx > 0.78) : false;
+
+    this.#drawSeaZones(ctx, hasLeft, hasRight);
     this.#drawShippingLanes(ctx);
+    this.#drawAnchorageZone(ctx);
+    this.#drawLandZones(ctx, hasLeft, hasRight);
 
     if (!harbor) {
       return;
     }
 
-    this.#drawQuayWalls(ctx, harbor);
-    this.#drawBerths(ctx, harbor.berths, selectedShip, hoverPos);
+    this.#drawBerthsAndCranes(ctx, harbor.berths, selectedShip, hoverPos);
 
     if (selectedShip && hoverPos) {
       this.#drawPreviewRoute(ctx, selectedShip, hoverPos);
@@ -45,128 +65,360 @@ export class Renderer {
     for (const ship of harbor.ships) {
       this.#drawShip(ctx, ship, ship === selectedShip);
     }
+
+    this.#drawZoneLegend(ctx);
   }
 
-  #drawWater(ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 0, this.height);
-    grad.addColorStop(0, '#0a2239');
-    grad.addColorStop(0.55, '#071a2d');
-    grad.addColorStop(1, '#04101d');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
+  #drawSeaZones(ctx, hasLeft, hasRight) {
+    const w = this.width;
+    const h = this.height;
 
-    // Subtle animated wave crests
+    // 1. Outer Sea / Deep Approach (full background base)
+    ctx.fillStyle = '#041526';
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Inner Harbor Basin (protected maneuvering water)
+    const basinX = hasLeft ? w * ZONES.WEST_APRON_W : 0;
+    const basinRight = hasRight ? w * ZONES.EAST_APRON_X : w;
+    const basinY = h * ZONES.APRON_BOTTOM;
+    const basinH = h * (ZONES.ANCHORAGE_TOP - ZONES.APRON_BOTTOM);
+
+    ctx.fillStyle = '#0c2f4d';
+    ctx.fillRect(basinX, basinY, basinRight - basinX, basinH);
+
+    // Subtle animated wave crests across water
     ctx.save();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.06)';
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.055)';
     ctx.lineWidth = 1.5;
-    const spacing = 48;
-    const offset = (this.elapsed * 14) % spacing;
+    const spacing = 46;
+    const offset = (this.elapsed * 12) % spacing;
 
-    for (let y = offset; y < this.height; y += spacing) {
+    for (let y = basinY + offset; y < h; y += spacing) {
       ctx.beginPath();
-      for (let x = 0; x <= this.width; x += 60) {
-        const waveY = y + Math.sin(x * 0.015 + this.elapsed * 1.1) * 4;
+      for (let x = 0; x <= w; x += 64) {
+        const waveY = y + Math.sin(x * 0.015 + this.elapsed * 1.1) * 3.5;
         if (x === 0) ctx.moveTo(x, waveY);
         else ctx.lineTo(x, waveY);
       }
       ctx.stroke();
     }
     ctx.restore();
+
+    // Inner basin boundary & label
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(basinX, h * ZONES.ANCHORAGE_TOP);
+    ctx.lineTo(basinRight, h * ZONES.ANCHORAGE_TOP);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(147, 197, 253, 0.45)';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('INNER HARBOR BASIN', (basinX + basinRight) / 2, h * 0.44);
+    ctx.fillText('OUTER SEA APPROACH', w * 0.14, h * 0.88);
+    ctx.fillText('OUTER SEA APPROACH', w * 0.86, h * 0.88);
+    ctx.restore();
+  }
+
+  #drawAnchorageZone(ctx) {
+    const w = this.width;
+    const h = this.height;
+    const x = w * 0.21;
+    const y = h * ZONES.ANCHORAGE_TOP;
+    const boxW = w * 0.58;
+    const boxH = h * (ZONES.ANCHORAGE_BOTTOM - ZONES.ANCHORAGE_TOP);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 6]);
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    // Corner anchorage buoys
+    const corners = [
+      [x, y],
+      [x + boxW, y],
+      [x, y + boxH],
+      [x + boxW, y + boxH],
+    ];
+    for (const [bx, by] of corners) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(bx, by, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.72)';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ANCHORAGE / WAITING ZONE', x + boxW / 2, y + 16);
+    ctx.restore();
   }
 
   #drawShippingLanes(ctx) {
+    const w = this.width;
+    const h = this.height;
+    const topY = h * ZONES.ANCHORAGE_BOTTOM;
+    const laneH = h - topY;
+
+    // Inbound Lane (left-center, emerald/cyan)
+    const inX = w * ZONES.INBOUND_L;
+    const inW = w * (ZONES.INBOUND_R - ZONES.INBOUND_L);
+    this.#drawLane(ctx, inX, topY, inW, laneH, {
+      fill: 'rgba(16, 185, 129, 0.10)',
+      stroke: 'rgba(52, 211, 153, 0.65)',
+      buoyColor: '#34d399',
+      label: 'INBOUND LANE',
+      direction: -1,
+    });
+
+    // Outbound Lane (right-center, coral/red)
+    const outX = w * ZONES.OUTBOUND_L;
+    const outW = w * (ZONES.OUTBOUND_R - ZONES.OUTBOUND_L);
+    this.#drawLane(ctx, outX, topY, outW, laneH, {
+      fill: 'rgba(244, 63, 94, 0.09)',
+      stroke: 'rgba(251, 113, 133, 0.65)',
+      buoyColor: '#fb7185',
+      label: 'OUTBOUND LANE',
+      direction: 1,
+    });
+  }
+
+  #drawLane(ctx, x, y, w, h, { fill, stroke, buoyColor, label, direction }) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.setLineDash([10, 12]);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+
+    // Dashed channel boundaries
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = 2;
-
-    const leftLane = this.width * 0.16;
-    const rightLane = this.width * 0.84;
-
+    ctx.setLineDash([10, 8]);
     ctx.beginPath();
-    ctx.moveTo(leftLane, this.height * 0.56);
-    ctx.lineTo(leftLane, this.height);
-    ctx.moveTo(rightLane, this.height * 0.56);
-    ctx.lineTo(rightLane, this.height);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + h);
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x + w, y + h);
     ctx.stroke();
 
-    // Waiting anchorage zone line
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.16)';
-    ctx.beginPath();
-    ctx.moveTo(leftLane, this.height * 0.62);
-    ctx.lineTo(rightLane, this.height * 0.62);
-    ctx.stroke();
+    // Channel buoys
+    ctx.setLineDash([]);
+    for (let by = y + 24; by < y + h - 10; by += 48) {
+      ctx.fillStyle = buoyColor;
+      ctx.beginPath();
+      ctx.arc(x, by, 3.5, 0, Math.PI * 2);
+      ctx.arc(x + w, by, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Directional chevrons
+    const cx = x + w / 2;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    for (let cy = y + 44; cy < y + h - 16; cy += 46) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - direction * 6);
+      ctx.lineTo(cx, cy + direction * 6);
+      ctx.lineTo(cx + 10, cy - direction * 6);
+      ctx.stroke();
+    }
+
+    // Lane Label
+    ctx.fillStyle = buoyColor;
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, y + 16);
     ctx.restore();
   }
 
-  #drawQuayWalls(ctx, harbor) {
-    ctx.save();
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 2;
+  #drawLandZones(ctx, hasLeft, hasRight) {
+    const w = this.width;
+    const h = this.height;
 
-    // Top main pier
-    const topWallH = this.height * 0.13;
-    ctx.fillRect(0, 0, this.width, topWallH);
-    ctx.beginPath();
-    ctx.moveTo(0, topWallH);
-    ctx.lineTo(this.width, topWallH);
-    ctx.stroke();
+    const hudY = h * ZONES.HUD_CLEARANCE;
+    const yardH = h * (ZONES.YARD_BOTTOM - ZONES.HUD_CLEARANCE);
+    const apronY = h * ZONES.YARD_BOTTOM;
+    const apronH = h * (ZONES.APRON_BOTTOM - ZONES.YARD_BOTTOM);
 
-    // Side piers if any berth sits near left or right edge
-    const hasLeft = harbor.berths.some((b) => b.nx < 0.2);
-    const hasRight = harbor.berths.some((b) => b.nx > 0.8);
+    // Top HUD backdrop strip (land/roadway)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, hudY);
 
+    // --- NORTH CONTAINER YARD ---
+    const northX = hasLeft ? w * ZONES.WEST_YARD_W : 0;
+    const northW = (hasRight ? w * ZONES.EAST_YARD_X : w) - northX;
+    this.#drawContainerYard(ctx, northX, hudY, northW, yardH, 'CONTAINER YARD (NORTH)');
+
+    // --- NORTH DOCK APRON ---
+    const apronX = hasLeft ? w * ZONES.WEST_YARD_W : 0;
+    const apronW = (hasRight ? w * ZONES.EAST_YARD_X : w) - apronX;
+    this.#drawDockApron(ctx, apronX, apronY, apronW, apronH, 'bottom');
+
+    // --- WEST PIER (if active) ---
     if (hasLeft) {
-      const w = this.width * 0.085;
-      ctx.fillRect(0, topWallH, w, this.height * 0.65);
-      ctx.strokeRect(0, topWallH, w, this.height * 0.65);
+      const sideTop = hudY;
+      const sideH = h * 0.68 - sideTop;
+      const wyW = w * ZONES.WEST_YARD_W;
+      const waW = w * (ZONES.WEST_APRON_W - ZONES.WEST_YARD_W);
+      this.#drawContainerYard(ctx, 0, sideTop, wyW, sideH, 'YARD');
+      this.#drawDockApron(ctx, wyW, apronY, waW, sideH - (apronY - sideTop), 'right');
     }
+
+    // --- EAST PIER (if active) ---
     if (hasRight) {
-      const w = this.width * 0.085;
-      ctx.fillRect(this.width - w, topWallH, w, this.height * 0.65);
-      ctx.strokeRect(this.width - w, topWallH, w, this.height * 0.65);
+      const sideTop = hudY;
+      const sideH = h * 0.68 - sideTop;
+      const eyX = w * ZONES.EAST_YARD_X;
+      const eyW = w - eyX;
+      const eaX = w * ZONES.EAST_APRON_X;
+      const eaW = eyX - eaX;
+      this.#drawContainerYard(ctx, eyX, sideTop, eyW, sideH, 'YARD');
+      this.#drawDockApron(ctx, eaX, apronY, eaW, sideH - (apronY - sideTop), 'left');
+    }
+  }
+
+  #drawContainerYard(ctx, x, y, w, h, label) {
+    ctx.save();
+    ctx.fillStyle = '#182230';
+    ctx.fillRect(x, y, w, h);
+
+    // Yard perimeter boundary
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+
+    // Draw stacked shipping containers inside yard
+    const containerColors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#06b6d4'];
+    const pad = 10;
+    const cw = 18;
+    const ch = 8;
+    const gapX = 6;
+    const gapY = 5;
+
+    let colorIdx = 0;
+    for (let cy = y + 18; cy + ch < y + h - 6; cy += ch + gapY) {
+      for (let cx = x + pad; cx + cw < x + w - pad; cx += cw + gapX) {
+        // Leave periodic access aisles
+        if (Math.floor((cx - x) / (cw + gapX)) % 5 === 4) continue;
+        ctx.fillStyle = containerColors[colorIdx % containerColors.length];
+        ctx.fillRect(cx, cy, cw, ch);
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx, cy, cw, ch);
+        colorIdx++;
+      }
+    }
+
+    // Label badge
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(x + 8, y + 3, Math.min(w - 16, 152), 14);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '700 9px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x + 12, y + 13);
+    ctx.restore();
+  }
+
+  #drawDockApron(ctx, x, y, w, h, waterEdge) {
+    ctx.save();
+    ctx.fillStyle = '#2b394a';
+    ctx.fillRect(x, y, w, h);
+
+    // Crane rail tracks
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    if (waterEdge === 'bottom') {
+      ctx.beginPath();
+      ctx.moveTo(x, y + h * 0.35);
+      ctx.lineTo(x + w, y + h * 0.35);
+      ctx.moveTo(x, y + h * 0.70);
+      ctx.lineTo(x + w, y + h * 0.70);
+      ctx.stroke();
+
+      // Hazard coping edge along water
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(x, y + h - 4, w, 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('DOCK APRON & CRANE RAIL', x + 12, y + 13);
+    } else if (waterEdge === 'right') {
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.4, y);
+      ctx.lineTo(x + w * 0.4, y + h);
+      ctx.stroke();
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(x + w - 4, y, 4, h);
+    } else if (waterEdge === 'left') {
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.6, y);
+      ctx.lineTo(x + w * 0.6, y + h);
+      ctx.stroke();
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(x, y, 4, h);
     }
     ctx.restore();
   }
 
-  #drawBerths(ctx, berths, selectedShip, hoverPos) {
+  #drawBerthsAndCranes(ctx, berths, selectedShip, hoverPos) {
     for (const berth of berths) {
       const available = berth.isAvailable();
       const isHovered = hoverPos ? berth.containsPoint(hoverPos.x, hoverPos.y) : false;
+      const isUnloading =
+        berth.occupiedBy && berth.occupiedBy.state === SHIP_STATES.UNLOADING;
 
       ctx.save();
       ctx.translate(berth.x, berth.y);
       ctx.rotate(berth.angle);
 
-      // Berth slip box
+      // 1. Berth water slip
       ctx.fillStyle = available
         ? isHovered && selectedShip
-          ? 'rgba(34, 197, 94, 0.28)'
-          : 'rgba(34, 197, 94, 0.12)'
-        : 'rgba(245, 158, 11, 0.14)';
+          ? 'rgba(34, 197, 94, 0.32)'
+          : 'rgba(34, 197, 94, 0.14)'
+        : 'rgba(245, 158, 11, 0.16)';
       ctx.strokeStyle = available
         ? selectedShip
           ? '#4ade80'
-          : 'rgba(74, 222, 128, 0.55)'
-        : 'rgba(245, 158, 11, 0.6)';
-      ctx.lineWidth = isHovered && selectedShip ? 2.5 : 1.5;
+          : 'rgba(74, 222, 128, 0.65)'
+        : 'rgba(245, 158, 11, 0.75)';
+      ctx.lineWidth = isHovered && selectedShip ? 2.5 : 1.75;
 
       ctx.beginPath();
       ctx.roundRect(-berth.width / 2, -berth.height / 2, berth.width, berth.height, 6);
       ctx.fill();
       ctx.stroke();
 
-      // Crane gantry indicator
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-14, -berth.height / 2 - 8, 28, 6);
+      // 2. Ship-to-Shore (STS) Gantry Crane on dock side (-y in local coords)
+      const craneY = -berth.height / 2 - 14;
+      // Crane legs/base on apron
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-18, craneY - 12, 36, 12);
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-18, craneY - 12, 36, 12);
+
+      // Crane boom extending over the berth slip
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-4, craneY - 6, 8, 34);
+
+      // Animated trolley when unloading
+      const trolleyOffset = isUnloading
+        ? Math.sin(this.elapsed * 4.5) * 10
+        : 0;
+      ctx.fillStyle = isUnloading ? '#22c55e' : '#e2e8f0';
+      ctx.fillRect(-7, craneY + 10 + trolleyOffset, 14, 7);
 
       ctx.restore();
 
-      // Label
+      // Berth label
       ctx.save();
       ctx.fillStyle = available ? '#bbf7d0' : '#fde68a';
-      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(berth.label, berth.x, berth.y + berth.height * 0.72 + 12);
       ctx.restore();
@@ -175,7 +427,7 @@ export class Renderer {
 
   #drawPreviewRoute(ctx, ship, hoverPos) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
@@ -201,10 +453,9 @@ export class Renderer {
   #drawShip(ctx, ship, isSelected) {
     const { length, width, color, accent } = ship.type;
 
-    // Assigned route line
     if (ship.assignedBerth && ship.state === SHIP_STATES.DOCKING) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(74, 222, 128, 0.42)';
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
@@ -218,7 +469,6 @@ export class Renderer {
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
 
-    // Selection ring
     if (isSelected) {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2.5;
@@ -227,7 +477,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Hull
     ctx.fillStyle = color;
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.5;
@@ -242,13 +491,11 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Superstructure / bridge
     ctx.fillStyle = accent;
     ctx.fillRect(-length * 0.34, -width * 0.28, length * 0.22, width * 0.56);
 
     ctx.restore();
 
-    // Status bars above ship
     const barW = 38;
     const barH = 5;
     const barX = ship.x - barW / 2;
@@ -269,6 +516,46 @@ export class Renderer {
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w * Math.max(0, Math.min(1, progress)), h);
+    ctx.restore();
+  }
+
+  #drawZoneLegend(ctx) {
+    const items = [
+      { color: '#182230', border: '#f59e0b', label: 'Container Yard' },
+      { color: '#2b394a', border: '#eab308', label: 'Dock & Cranes' },
+      { color: '#0c2f4d', border: '#38bdf8', label: 'Harbor Basin' },
+      { color: '#08243d', border: '#f59e0b', label: 'Anchorage' },
+      { color: '#041526', border: '#34d399', label: 'Shipping Lanes' },
+    ];
+
+    const boxX = 14;
+    const boxW = 144;
+    const rowH = 18;
+    const boxH = items.length * rowH + 14;
+    const boxY = this.height - boxH - 14;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 19, 31, 0.86)';
+    ctx.strokeStyle = 'rgba(125, 194, 240, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    items.forEach((item, i) => {
+      const y = boxY + 12 + i * rowH;
+      ctx.fillStyle = item.color;
+      ctx.strokeStyle = item.border;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(boxX + 10, y, 12, 10);
+      ctx.strokeRect(boxX + 10, y, 12, 10);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(item.label, boxX + 28, y + 9);
+    });
     ctx.restore();
   }
 }
