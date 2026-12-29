@@ -574,12 +574,15 @@ export class Renderer {
   #drawShipWake(ctx, ship) {
     if (ship.wake.length === 0) return;
     ctx.save();
-    for (const pt of ship.wake) {
+    for (let i = 0; i < ship.wake.length; i++) {
+      const pt = ship.wake[i];
       if (pt.alpha <= 0) continue;
-      ctx.fillStyle = `rgba(186, 230, 253, ${pt.alpha * 0.4})`;
+      const radius = 3 + (1 - i / ship.wake.length) * 4.5;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${pt.alpha * 0.36})`;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }

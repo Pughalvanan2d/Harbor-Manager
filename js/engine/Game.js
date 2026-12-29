@@ -3,11 +3,13 @@ import { Harbor } from '../entities/Harbor.js';
 import { SHIP_STATES } from '../entities/Ship.js';
 import { InputHandler } from './InputHandler.js';
 import { Renderer } from './Renderer.js';
+import { SoundManager } from './SoundManager.js';
 
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new Renderer(canvas);
+    this.sound = new SoundManager();
     this.input = new InputHandler(canvas, {
       onPointerDown: (x, y) => this.#handlePointerDown(x, y),
       onRightClick: () => this.#clearSelection(),
@@ -49,6 +51,7 @@ export class Game {
   startLevel(levelIndex) {
     const level = LEVELS[levelIndex];
     if (!level) return;
+    this.sound.unlock();
 
     this.currentLevelIndex = levelIndex;
     this.harbor = new Harbor(level);
@@ -104,35 +107,43 @@ export class Game {
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
       if (ev.type === 'EMERGENCY_ARRIVAL') {
+        this.sound.playShipHorn(true);
         this.#setStatus(
           `EMERGENCY ARRIVAL: ${ev.ship.name} [P1] (${Math.ceil(ev.ship.patienceRemaining)}s deadline)! Clear a berth immediately.`
         );
       } else if (ev.type === 'DOCK_RESTRICTION_WARNING') {
+        this.sound.playWarning();
         this.#setStatus(
           `WARNING: ${ev.berth.label} closing in ${Math.ceil(ev.berth.warningTimer)}s! Reroute arriving ships.`
         );
       } else if (ev.type === 'DOCK_REOPENED') {
         this.#setStatus(`${ev.berth.label} restriction cleared and reopened.`);
       } else if (ev.type === 'TUTORIAL_FEEDBACK') {
+        this.sound.playDocking();
         this.#setStatus(ev.message);
       } else if (ev.type === 'CONGESTION_WARNING') {
+        this.sound.playWarning();
         this.#setStatus(
           `${ev.level} PORT CONGESTION (${ev.score}%) — Score & operating time penalized!`
         );
       } else if (ev.type === 'CARGO_COMPLETE') {
+        this.sound.playCargoComplete();
         this.#setStatus(
           `${ev.ship.name} ${ev.ship.operationType.toLowerCase()} complete (100%). Departing via Outbound Lane.`
         );
       } else if (ev.type === 'SHIP_CLEARED') {
         this.#setStatus(`${ev.ship.name} cleared (+$${ev.reward}).`);
       } else if (ev.type === 'SHIP_FAILED') {
+        this.sound.playWarning();
         if (this.selectedShip === ev.ship) this.selectedShip = null;
         this.#setStatus(
           `${ev.ship.name} abandoned port! -${ev.penalty}% reputation.`
         );
       } else if (ev.type === 'COLLISION') {
+        this.sound.playWarning();
         this.#setStatus(`COLLISION! Vessels collided (-${ev.penalty}% reputation).`);
       } else if (ev.type === 'NEAR_MISS') {
+        this.sound.playWarning();
         this.#setStatus(`Traffic near-miss! -${ev.penalty}% reputation.`);
       }
     }
@@ -627,6 +638,7 @@ export class Game {
       congestionBanner: document.getElementById('congestion-banner'),
       btnSpeed1x: document.getElementById('btn-speed-1x'),
       btnSpeed2x: document.getElementById('btn-speed-2x'),
+      btnMute: document.getElementById('btn-mute'),
       btnPause: document.getElementById('btn-pause'),
       btnMenu: document.getElementById('btn-menu'),
       statusBar: document.getElementById('status-bar'),
@@ -680,6 +692,11 @@ export class Game {
     );
     this.dom.btnSpeed1x.addEventListener('click', () => this.setTimeScale(1));
     this.dom.btnSpeed2x.addEventListener('click', () => this.setTimeScale(2));
+    this.dom.btnMute.addEventListener('click', () => {
+      this.sound.unlock();
+      const muted = this.sound.toggleMute();
+      this.dom.btnMute.textContent = muted ? 'Muted' : 'Sound';
+    });
     this.dom.btnPause.addEventListener('click', () => this.togglePause());
     this.dom.btnMenu.addEventListener('click', () =>
       this.#setState(GAME_STATES.LEVEL_SELECT)
