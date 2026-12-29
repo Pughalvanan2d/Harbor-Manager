@@ -26,6 +26,10 @@ export class Harbor {
     this.events.length = 0;
     this.updateLayout(canvasWidth, canvasHeight);
 
+    for (const berth of this.berths) {
+      berth.crane.update(dt);
+    }
+
     // Spawn ships up to targetShips + buffer if needed, respecting concurrency cap
     const activeShips = this.ships.filter(
       (s) => s.state !== SHIP_STATES.CLEARED && s.state !== SHIP_STATES.FAILED

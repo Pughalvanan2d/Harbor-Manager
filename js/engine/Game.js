@@ -17,6 +17,7 @@ export class Game {
     this.currentLevelIndex = 0;
     this.harbor = null;
     this.selectedShip = null;
+    this.selectedCrane = null;
 
     this.reputation = 100;
     this.funds = 0;
@@ -54,6 +55,7 @@ export class Game {
     this.harbor.updateLayout(this.renderer.width, this.renderer.height);
 
     this.selectedShip = null;
+    this.selectedCrane = null;
     this.reputation = 100;
     this.funds = level.startingFunds;
     this.shiftSeconds = 0;
@@ -94,6 +96,7 @@ export class Game {
 
     this.renderer.render(this.harbor, {
       selectedShip: this.selectedShip,
+      selectedCrane: this.selectedCrane,
       hoverPos: this.input.hoverPos,
       dt: rawDt,
     });
@@ -145,6 +148,7 @@ export class Game {
     );
 
     if (clickedShip) {
+      this.selectedCrane = null;
       this.selectedShip = clickedShip;
       this.#setStatus(
         `${clickedShip.getSummary()} — Click an available berth to dock.`
@@ -168,9 +172,34 @@ export class Game {
         return;
       }
 
-      // Clicked open water: deselect
+      // Clicked open water: deselect ship
       this.selectedShip = null;
       this.#setStatus('Selection cleared.');
+      return;
+    }
+
+    // 3. Check if user clicked a crane to select/inspect it
+    const clickedBerthCrane = this.harbor.berths.find((b) => b.crane.containsPoint(x, y));
+    if (clickedBerthCrane) {
+      this.selectedCrane = clickedBerthCrane.crane;
+      this.#setStatus(
+        `${this.selectedCrane.getSummary()} — Click inside its zone or use A/D (←/→) to position.`
+      );
+      return;
+    }
+
+    // 4. If a crane is selected, move it along its rail (strictly clamped to assigned zone)
+    if (this.selectedCrane) {
+      const result = this.selectedCrane.setTargetWorldPoint(x, y);
+      if (!result.inZone || result.clamped) {
+        this.#setStatus(
+          `Crane ${this.selectedCrane.id} restricted to its assigned working zone (clamped to rail limit).`
+        );
+      } else {
+        this.#setStatus(
+          `Crane ${this.selectedCrane.id} positioning along ${this.selectedCrane.berth.label} rail.`
+        );
+      }
     }
   }
 
@@ -179,10 +208,30 @@ export class Game {
       event.preventDefault();
       this.togglePause();
     } else if (key === 'Escape') {
-      if (this.selectedShip) {
+      if (this.selectedShip || this.selectedCrane) {
         this.selectedShip = null;
+        this.selectedCrane = null;
+        this.#setStatus('Selection cleared.');
       } else if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
         this.togglePause();
+      }
+    } else if (this.state === GAME_STATES.PLAYING && this.selectedCrane) {
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+        event.preventDefault();
+        const { hitLimit } = this.selectedCrane.moveBy(-14);
+        this.#setStatus(
+          hitLimit
+            ? `Crane ${this.selectedCrane.id} reached left rail limit.`
+            : this.selectedCrane.getSummary()
+        );
+      } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+        event.preventDefault();
+        const { hitLimit } = this.selectedCrane.moveBy(14);
+        this.#setStatus(
+          hitLimit
+            ? `Crane ${this.selectedCrane.id} reached right rail limit.`
+            : this.selectedCrane.getSummary()
+        );
       }
     }
   }

@@ -37,7 +37,7 @@ export class Renderer {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  render(harbor, { selectedShip = null, hoverPos = null, dt = 0.016 } = {}) {
+  render(harbor, { selectedShip = null, selectedCrane = null, hoverPos = null, dt = 0.016 } = {}) {
     this.elapsed += dt;
     const ctx = this.ctx;
 
@@ -53,7 +53,7 @@ export class Renderer {
       return;
     }
 
-    this.#drawBerthsAndCranes(ctx, harbor.berths, selectedShip, hoverPos);
+    this.#drawBerthsAndCranes(ctx, harbor.berths, selectedShip, selectedCrane, hoverPos);
 
     if (selectedShip && hoverPos) {
       this.#drawPreviewRoute(ctx, selectedShip, hoverPos);
@@ -364,18 +364,48 @@ export class Renderer {
     ctx.restore();
   }
 
-  #drawBerthsAndCranes(ctx, berths, selectedShip, hoverPos) {
+  #drawBerthsAndCranes(ctx, berths, selectedShip, selectedCrane, hoverPos) {
     for (const berth of berths) {
+      const crane = berth.crane;
       const available = berth.isAvailable();
       const isHovered = hoverPos ? berth.containsPoint(hoverPos.x, hoverPos.y) : false;
-      const isUnloading =
-        berth.occupiedBy && berth.occupiedBy.state === SHIP_STATES.UNLOADING;
+      const isCraneSelected = crane === selectedCrane;
+      const isCraneHovered = hoverPos ? crane.containsPoint(hoverPos.x, hoverPos.y) : false;
 
       ctx.save();
       ctx.translate(berth.x, berth.y);
       ctx.rotate(berth.angle);
 
-      // 1. Berth water slip
+      // 1. Crane Working Zone & Rail Movement Limits
+      const zoneLeft = crane.minRailOffset - 12;
+      const zoneRight = crane.maxRailOffset + 12;
+      const zoneTop = -berth.height / 2 - 40;
+      const zoneBottom = berth.height / 2 + 12;
+
+      if (isCraneSelected || isCraneHovered) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.strokeStyle = isCraneSelected
+          ? 'rgba(56, 189, 248, 0.85)'
+          : 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = isCraneSelected ? 2 : 1.25;
+        ctx.setLineDash([5, 4]);
+        ctx.fillRect(zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop);
+        ctx.strokeRect(zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop);
+        ctx.setLineDash([]);
+      }
+
+      // Rail end-stop bumpers (visualizing strict movement limits)
+      const railY = -berth.height / 2 - 20;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(crane.minRailOffset - 18, railY - 6);
+      ctx.lineTo(crane.minRailOffset - 18, railY + 6);
+      ctx.moveTo(crane.maxRailOffset + 18, railY - 6);
+      ctx.lineTo(crane.maxRailOffset + 18, railY + 6);
+      ctx.stroke();
+
+      // 2. Berth water slip
       ctx.fillStyle = available
         ? isHovered && selectedShip
           ? 'rgba(34, 197, 94, 0.32)'
@@ -393,34 +423,87 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // 2. Ship-to-Shore (STS) Gantry Crane on dock side (-y in local coords)
-      const craneY = -berth.height / 2 - 14;
-      // Crane legs/base on apron
+      // 3. Dock Apron Container Drop Pad & Placed Stack
+      const dropPadY = -berth.height / 2 - 26;
+      const cx = crane.railOffset;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(cx - 10, dropPadY - 6, 20, 10);
+      ctx.strokeRect(cx - 10, dropPadY - 6, 20, 10);
+
+      if (crane.placedContainers > 0) {
+        const stackCount = Math.min(3, crane.placedContainers);
+        for (let s = 0; s < stackCount; s++) {
+          ctx.fillStyle = s === stackCount - 1 ? '#38bdf8' : '#0284c7';
+          ctx.fillRect(cx - 7, dropPadY - 4 - s * 2, 14, 6);
+        }
+      }
+
+      if (crane.placementFlash > 0) {
+        ctx.strokeStyle = `rgba(34, 197, 94, ${crane.placementFlash})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, dropPadY - 1, 10 + (1 - crane.placementFlash) * 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 4. Ship-to-Shore (STS) Gantry Crane at crane.railOffset
+      ctx.save();
+      ctx.translate(cx, 0);
+
+      if (isCraneSelected) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-21, -berth.height / 2 - 30, 42, 22);
+      }
+
+      // Crane gantry base on apron
       ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(-18, craneY - 12, 36, 12);
+      ctx.fillRect(-16, -berth.height / 2 - 26, 32, 12);
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 1;
-      ctx.strokeRect(-18, craneY - 12, 36, 12);
+      ctx.strokeRect(-16, -berth.height / 2 - 26, 32, 12);
 
-      // Crane boom extending over the berth slip
+      // Crane boom extending from drop pad (-26) over berth slip (+8)
+      const boomTop = -berth.height / 2 - 28;
+      const boomBottom = 6;
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-4, craneY - 6, 8, 34);
+      ctx.fillRect(-3.5, boomTop, 7, boomBottom - boomTop);
 
-      // Animated trolley when unloading
-      const trolleyOffset = isUnloading
-        ? Math.sin(this.elapsed * 4.5) * 10
-        : 0;
-      ctx.fillStyle = isUnloading ? '#22c55e' : '#e2e8f0';
-      ctx.fillRect(-7, craneY + 10 + trolleyOffset, 14, 7);
+      // Trolley position along boom (0 = dropPad, 1 = ship hold)
+      const trolleyY = boomTop + 6 + crane.trolleyPos * (boomBottom - boomTop - 10);
+      const hoistScale = 1 - crane.hoistDepth * 0.28;
+
+      // Carried container (visible during TRANSFER / PICKUP lift / PLACING drop)
+      if (crane.carryingContainer) {
+        const cw = 15 * hoistScale;
+        const ch = 8 * hoistScale;
+        ctx.fillStyle = crane.containerColor;
+        ctx.fillRect(-cw / 2, trolleyY - ch / 2, cw, ch);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-cw / 2, trolleyY - ch / 2, cw, ch);
+      }
+
+      // Trolley & spreader head
+      ctx.fillStyle = crane.hoistDepth > 0.2 ? '#22c55e' : '#e2e8f0';
+      ctx.fillRect(-7, trolleyY - 3, 14, 6);
 
       ctx.restore();
+      ctx.restore();
 
-      // Berth label
+      // Berth & Crane state label
       ctx.save();
       ctx.fillStyle = available ? '#bbf7d0' : '#fde68a';
       ctx.font = '700 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(berth.label, berth.x, berth.y + berth.height * 0.72 + 12);
+      const stateTag = isCraneSelected ? ` [${crane.state}]` : '';
+      ctx.fillText(
+        `${berth.label}${stateTag}`,
+        berth.x,
+        berth.y + berth.height * 0.72 + 12
+      );
       ctx.restore();
     }
   }

@@ -1,3 +1,5 @@
+import { Crane } from './Crane.js';
+
 export class Berth {
   constructor({ id, label, nx, ny, angle = 0, craneSpeed = 1.0 }) {
     this.id = id;
@@ -12,6 +14,7 @@ export class Berth {
     this.width = 76;
     this.height = 36;
     this.occupiedBy = null;
+    this.crane = new Crane(this);
   }
 
   updateLayout(canvasWidth, canvasHeight) {
