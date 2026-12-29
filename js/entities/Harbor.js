@@ -116,9 +116,11 @@ export class Harbor {
     }
     if (!crane.isAvailable() && crane.assignedShip !== ship) {
       this.recentCraneConflictTimer = 4.0;
+      const penalty = 5;
+      this.reputation = Math.max(0, this.reputation - penalty);
       return {
         ok: false,
-        reason: `Crane ${crane.id} is busy with ${crane.assignedShip.name}.`,
+        reason: `Crane ${crane.id} is busy with ${crane.assignedShip.name} (-${penalty}% rep).`,
       };
     }
     if (ship.state !== SHIP_STATES.DOCKING && ship.state !== SHIP_STATES.UNLOADING) {
@@ -129,16 +131,20 @@ export class Harbor {
     }
     if (ship.assignedCrane && ship.assignedCrane !== crane) {
       this.recentCraneConflictTimer = 4.0;
+      const penalty = 5;
+      this.reputation = Math.max(0, this.reputation - penalty);
       return {
         ok: false,
-        reason: `${ship.name} already has Crane ${ship.assignedCrane.id} assigned.`,
+        reason: `${ship.name} already has Crane ${ship.assignedCrane.id} assigned (-${penalty}% rep).`,
       };
     }
     if (!crane.canServiceBerth(ship.assignedBerth)) {
       this.recentCraneConflictTimer = 4.0;
+      const penalty = 6;
+      this.reputation = Math.max(0, this.reputation - penalty);
       return {
         ok: false,
-        reason: `Working zone violation: Crane ${crane.id} only services ${crane.berth.label} (ship is at ${ship.destinationLabel}).`,
+        reason: `Working zone violation: Crane ${crane.id} only services ${crane.berth.label} (-${penalty}% rep).`,
       };
     }
 
@@ -374,6 +380,10 @@ export class Harbor {
     const awaitingCrane = this.ships.filter(
       (s) => s.state === SHIP_STATES.UNLOADING && !s.assignedCrane
     ).length;
+    if (awaitingCrane > 0) {
+      // Penalize inefficient idle crane time when a docked ship is waiting for service
+      this.reputation = Math.max(0, this.reputation - 0.6 * awaitingCrane * dt);
+    }
     const craneConflicts =
       awaitingCrane + (this.recentCraneConflictTimer > 0 ? 1 : 0);
 
