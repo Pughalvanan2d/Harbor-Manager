@@ -148,6 +148,119 @@ body {
   z-index: 10;
 }
 
+/* Vessel Schedule Panel */
+.schedule-panel {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  width: 270px;
+  max-height: 210px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(7, 19, 31, 0.88);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  z-index: 10;
+  overflow: hidden;
+}
+
+.schedule-header {
+  padding: 7px 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.schedule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: transparent;
+  color: var(--text-main);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.schedule-row:hover {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.schedule-row.selected {
+  background: rgba(2, 132, 199, 0.28);
+}
+
+.sched-prio {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sched-prio.P1 {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fecdd3;
+}
+
+.sched-prio.P2 {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+}
+
+.sched-prio.P3 {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+}
+
+.sched-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.sched-dest {
+  color: var(--text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.sched-status {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.sched-status.URGENT {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+
+.sched-status.SCHEDULED,
+.sched-status.DOCKED {
+  background: rgba(34, 197, 94, 0.24);
+  color: #bbf7d0;
+}
+
 /* Overlays */
 .overlay {
   position: absolute;

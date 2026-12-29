@@ -17,6 +17,8 @@ export class Ship {
 
     const pool = typeConfig.callsigns || [typeConfig.label];
     this.name = `${pool[(this.id - 1) % pool.length]} #${this.id}`;
+    this.priority = typeConfig.priority || 'P3';
+    this.priorityLabel = typeConfig.priorityLabel || 'Standard';
     this.sizeClass = typeConfig.sizeClass || 'Medium';
     this.cargoType = typeConfig.cargoType || 'General Cargo';
     this.cargoUnits = typeConfig.cargoUnits || 100;
@@ -181,8 +183,33 @@ export class Ship {
     }
   }
 
+  getSchedulingStatus() {
+    const urgent =
+      (this.state === SHIP_STATES.APPROACHING || this.state === SHIP_STATES.WAITING) &&
+      this.patienceRemaining / this.maxPatience < 0.35;
+
+    switch (this.state) {
+      case SHIP_STATES.APPROACHING:
+        return urgent ? 'URGENT' : 'ARRIVING';
+      case SHIP_STATES.WAITING:
+        return urgent ? 'URGENT' : 'UNSCHEDULED';
+      case SHIP_STATES.DOCKING:
+        return 'SCHEDULED';
+      case SHIP_STATES.UNLOADING:
+        return 'DOCKED';
+      case SHIP_STATES.DEPARTING:
+        return 'DEPARTING';
+      case SHIP_STATES.CLEARED:
+        return 'CLEARED';
+      case SHIP_STATES.FAILED:
+        return 'EXPIRED';
+      default:
+        return this.state;
+    }
+  }
+
   getSummary() {
-    return `${this.name} (${this.sizeClass} • ${this.type.speed} kt • ${this.cargoRemaining}/${this.cargoUnits}t ${this.cargoType} → ${this.destinationLabel})`;
+    return `${this.name} [${this.priority} ${this.priorityLabel}] • ${this.getSchedulingStatus()} • Dest: ${this.destinationLabel} (${this.cargoRemaining}t ${this.cargoType})`;
   }
 
   containsPoint(px, py) {

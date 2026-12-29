@@ -152,14 +152,14 @@ export class Game {
     if (this.selectedShip) {
       const clickedBerth = this.harbor.berths.find((b) => b.containsPoint(x, y));
       if (clickedBerth) {
-        if (clickedBerth.isAvailable()) {
-          this.selectedShip.assignBerth(clickedBerth);
+        const res = this.harbor.assignShipToBerth(this.selectedShip, clickedBerth);
+        if (res.ok) {
           this.#setStatus(
-            `${this.selectedShip.name} routing via harbor channel to ${clickedBerth.label}.`
+            `${this.selectedShip.name} scheduled for ${clickedBerth.label}.`
           );
           this.selectedShip = null;
         } else {
-          this.#setStatus(`${clickedBerth.label} is currently occupied.`);
+          this.#setStatus(res.reason);
         }
         return;
       }
@@ -240,9 +240,13 @@ export class Game {
           ? preferred
           : this.harbor.berths.find((b) => b.isAvailable());
       if (targetBerth) {
-        this.selectedShip.assignBerth(targetBerth);
-        this.#setStatus(`${this.selectedShip.name} routing to ${targetBerth.label}.`);
-        this.selectedShip = null;
+        const res = this.harbor.assignShipToBerth(this.selectedShip, targetBerth);
+        if (res.ok) {
+          this.#setStatus(`${this.selectedShip.name} scheduled for ${targetBerth.label}.`);
+          this.selectedShip = null;
+        } else {
+          this.#setStatus(res.reason);
+        }
       } else {
         this.#setStatus('No open berths available right now.');
       }
@@ -263,6 +267,7 @@ export class Game {
       nextState === GAME_STATES.MENU || nextState === GAME_STATES.LEVEL_SELECT
     );
     this.dom.statusBar.classList.toggle('hidden', nextState !== GAME_STATES.PLAYING);
+    this.dom.schedulePanel.classList.toggle('hidden', nextState !== GAME_STATES.PLAYING);
 
     this.dom.overlayMenu.classList.toggle('hidden', nextState !== GAME_STATES.MENU);
     this.dom.overlayLevels.classList.toggle('hidden', nextState !== GAME_STATES.LEVEL_SELECT);
@@ -374,6 +379,41 @@ export class Game {
     const mins = String(Math.floor(this.harbor.shiftSeconds / 60)).padStart(2, '0');
     const secs = String(Math.floor(this.harbor.shiftSeconds % 60)).padStart(2, '0');
     this.dom.hudTime.textContent = `${mins}:${secs}`;
+
+    this.#syncSchedulePanel();
+  }
+
+  #syncSchedulePanel() {
+    const list = this.dom.scheduleList;
+    if (!list || !this.harbor) return;
+
+    list.innerHTML = '';
+    for (const ship of this.harbor.ships) {
+      const status = ship.getSchedulingStatus();
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `schedule-row${ship === this.selectedShip ? ' selected' : ''}`;
+      row.innerHTML = `
+        <span class="sched-prio ${ship.priority}">${ship.priority}</span>
+        <span class="sched-name">${ship.name}</span>
+        <span class="sched-dest">→ ${ship.destinationLabel}</span>
+        <span class="sched-status ${status}">${status}</span>
+      `;
+      row.addEventListener('click', () => {
+        if (
+          ship.state === SHIP_STATES.APPROACHING ||
+          ship.state === SHIP_STATES.WAITING ||
+          ship.state === SHIP_STATES.DOCKING
+        ) {
+          this.selectedCrane = null;
+          this.selectedShip = ship;
+          this.#setStatus(`${ship.getSummary()} — Click an available berth to dock.`);
+        } else {
+          this.#setStatus(ship.getSummary());
+        }
+      });
+      list.appendChild(row);
+    }
   }
 
   #setStatus(text) {
@@ -394,6 +434,8 @@ export class Game {
       btnMenu: document.getElementById('btn-menu'),
       statusBar: document.getElementById('status-bar'),
       statusText: document.getElementById('status-text'),
+      schedulePanel: document.getElementById('schedule-panel'),
+      scheduleList: document.getElementById('schedule-list'),
       overlayMenu: document.getElementById('overlay-menu'),
       overlayLevels: document.getElementById('overlay-levels'),
       overlayModal: document.getElementById('overlay-modal'),

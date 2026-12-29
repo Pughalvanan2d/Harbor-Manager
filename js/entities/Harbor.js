@@ -33,6 +33,28 @@ export class Harbor {
     return this.reputation <= 0;
   }
 
+  assignShipToBerth(ship, berth) {
+    if (!ship || !berth) {
+      return { ok: false, reason: 'Invalid ship or berth.' };
+    }
+    if (
+      ship.state !== SHIP_STATES.APPROACHING &&
+      ship.state !== SHIP_STATES.WAITING &&
+      ship.state !== SHIP_STATES.DOCKING
+    ) {
+      return { ok: false, reason: `${ship.name} is already ${ship.getSchedulingStatus().toLowerCase()}.` };
+    }
+    if (!berth.isAvailable() && berth.occupiedBy !== ship) {
+      return {
+        ok: false,
+        reason: `${berth.label} is already reserved by ${berth.occupiedBy.name}.`,
+      };
+    }
+
+    ship.assignBerth(berth);
+    return { ok: true };
+  }
+
   updateLayout(canvasWidth, canvasHeight) {
     for (const berth of this.berths) {
       berth.updateLayout(canvasWidth, canvasHeight);

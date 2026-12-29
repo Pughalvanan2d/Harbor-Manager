@@ -613,6 +613,49 @@ export class Renderer {
       const barColor = ratio > 0.5 ? '#38bdf8' : ratio > 0.25 ? '#f59e0b' : '#ef4444';
       this.#drawBar(ctx, barX, barY, barW, barH, ratio, barColor);
     }
+
+    // Compact ship tag: Priority • Destination • Scheduling Status
+    this.#drawShipTag(ctx, ship, isSelected);
+  }
+
+  #drawShipTag(ctx, ship, isSelected) {
+    const status = ship.getSchedulingStatus();
+    const tagText = `${ship.priority} → ${ship.destinationLabel} • ${status}`;
+    const tagY = ship.y + Math.max(ship.type.length, ship.type.width) * 0.48 + 14;
+
+    ctx.save();
+    ctx.font = '700 9.5px "Segoe UI", sans-serif';
+    const textW = ctx.measureText(tagText).width;
+    const pillW = textW + 12;
+    const pillH = 15;
+    const pillX = ship.x - pillW / 2;
+    const pillY = tagY - 10;
+
+    ctx.fillStyle = isSelected ? 'rgba(2, 132, 199, 0.92)' : 'rgba(7, 19, 31, 0.85)';
+    ctx.strokeStyle =
+      status === 'URGENT'
+        ? '#ef4444'
+        : ship.priority === 'P1'
+          ? 'rgba(244, 63, 94, 0.8)'
+          : status === 'SCHEDULED' || status === 'DOCKED'
+            ? 'rgba(74, 222, 128, 0.7)'
+            : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = isSelected ? 1.5 : 1;
+
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle =
+      status === 'URGENT'
+        ? '#fecaca'
+        : status === 'SCHEDULED' || status === 'DOCKED'
+          ? '#bbf7d0'
+          : '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.fillText(tagText, ship.x, tagY + 1);
+    ctx.restore();
   }
 
   #drawBar(ctx, x, y, w, h, progress, color) {
