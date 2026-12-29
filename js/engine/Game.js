@@ -101,7 +101,13 @@ export class Game {
 
   #processHarborEvents() {
     for (const ev of this.harbor.events) {
-      if (ev.type === 'CARGO_COMPLETE') {
+      if (ev.type === 'TUTORIAL_FEEDBACK') {
+        this.#setStatus(ev.message);
+      } else if (ev.type === 'CONGESTION_WARNING') {
+        this.#setStatus(
+          `${ev.level} PORT CONGESTION (${ev.score}%) — Score & operating time penalized!`
+        );
+      } else if (ev.type === 'CARGO_COMPLETE') {
         this.#setStatus(
           `${ev.ship.name} ${ev.ship.operationType.toLowerCase()} complete (100%). Departing via Outbound Lane.`
         );
@@ -321,6 +327,10 @@ export class Game {
     );
     this.dom.statusBar.classList.toggle('hidden', nextState !== GAME_STATES.PLAYING);
     this.dom.schedulePanel.classList.toggle('hidden', nextState !== GAME_STATES.PLAYING);
+    if (nextState !== GAME_STATES.PLAYING) {
+      this.dom.tutorialBanner.classList.add('hidden');
+      this.dom.congestionBanner.classList.add('hidden');
+    }
 
     this.dom.overlayMenu.classList.toggle('hidden', nextState !== GAME_STATES.MENU);
     this.dom.overlayLevels.classList.toggle('hidden', nextState !== GAME_STATES.LEVEL_SELECT);
@@ -425,9 +435,40 @@ export class Game {
     if (!this.harbor) return;
     const level = LEVELS[this.currentLevelIndex];
     this.dom.hudLevel.textContent = `${level.id}. ${level.name}`;
-    this.dom.hudReputation.textContent = `${this.harbor.reputation}%`;
+    this.dom.hudReputation.textContent = `${Math.round(this.harbor.reputation)}%`;
     this.dom.hudFunds.textContent = `$${this.harbor.funds}`;
     this.dom.hudCleared.textContent = `${this.harbor.shipsCleared} / ${level.targetShips}`;
+    this.dom.hudCongestion.textContent = `${this.harbor.congestionLevel} (${this.harbor.congestionScore}%)`;
+    this.dom.hudCongestion.style.color =
+      this.harbor.congestionLevel === 'CRITICAL' || this.harbor.congestionLevel === 'HIGH'
+        ? '#fca5a5'
+        : this.harbor.congestionLevel === 'MODERATE'
+          ? '#fde68a'
+          : '#86efac';
+
+    const tut = this.harbor.getTutorialPrompt();
+    if (tut && this.state === GAME_STATES.PLAYING) {
+      this.dom.tutorialBanner.textContent = tut;
+      this.dom.tutorialBanner.classList.remove('hidden');
+    } else {
+      this.dom.tutorialBanner.classList.add('hidden');
+    }
+
+    if (
+      (this.harbor.congestionLevel === 'HIGH' || this.harbor.congestionLevel === 'CRITICAL') &&
+      this.state === GAME_STATES.PLAYING
+    ) {
+      const d = this.harbor.congestionDetails;
+      const parts = [];
+      if (d.overlappingShips > 0) parts.push(`${d.overlappingShips} overlap`);
+      if (d.blockedRoutes > 0) parts.push(`${d.blockedRoutes} blocked route`);
+      if (d.craneConflicts > 0) parts.push(`${d.craneConflicts} crane conflict`);
+      if (d.occupiedDocks > 0) parts.push(`${d.occupiedDocks}/${this.harbor.berths.length} docks full`);
+      this.dom.congestionBanner.textContent = `CONGESTION ${this.harbor.congestionLevel} (${this.harbor.congestionScore}%): ${parts.join(' • ')} — Score & time penalized`;
+      this.dom.congestionBanner.classList.remove('hidden');
+    } else {
+      this.dom.congestionBanner.classList.add('hidden');
+    }
 
     const mins = String(Math.floor(this.harbor.shiftSeconds / 60)).padStart(2, '0');
     const secs = String(Math.floor(this.harbor.shiftSeconds % 60)).padStart(2, '0');
@@ -520,7 +561,10 @@ export class Game {
       hudReputation: document.getElementById('hud-reputation'),
       hudFunds: document.getElementById('hud-funds'),
       hudCleared: document.getElementById('hud-cleared'),
+      hudCongestion: document.getElementById('hud-congestion'),
       hudTime: document.getElementById('hud-time'),
+      tutorialBanner: document.getElementById('tutorial-banner'),
+      congestionBanner: document.getElementById('congestion-banner'),
       btnSpeed1x: document.getElementById('btn-speed-1x'),
       btnSpeed2x: document.getElementById('btn-speed-2x'),
       btnPause: document.getElementById('btn-pause'),

@@ -75,6 +75,7 @@ export class Renderer {
 
     this.#drawCollisionAlerts(ctx, harbor.collisionAlerts);
     this.#drawCompletionAlerts(ctx, harbor.completionAlerts);
+    this.#drawOverlapWarnings(ctx, harbor.ships);
     this.#drawZoneLegend(ctx);
   }
 
@@ -763,6 +764,28 @@ export class Renderer {
       ctx.font = '800 10.5px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(alert.label, alert.x, alert.y - radius - 5);
+    }
+    ctx.restore();
+  }
+
+  #drawOverlapWarnings(ctx, ships) {
+    if (!ships || ships.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    for (let i = 0; i < ships.length; i++) {
+      const a = ships[i];
+      if (a.state === SHIP_STATES.UNLOADING) continue;
+      for (let j = i + 1; j < ships.length; j++) {
+        const b = ships[j];
+        if (b.state === SHIP_STATES.UNLOADING) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 34) {
+          ctx.beginPath();
+          ctx.arc((a.x + b.x) / 2, (a.y + b.y) / 2, 24, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
     }
     ctx.restore();
   }

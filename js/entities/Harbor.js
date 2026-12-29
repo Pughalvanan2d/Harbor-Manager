@@ -24,6 +24,23 @@ export class Harbor {
     this.collisionAlerts = [];
     this.completionAlerts = [];
     this.events = [];
+
+    // Congestion tracking
+    this.congestionScore = 0;
+    this.congestionLevel = 'CLEAR';
+    this.congestionDetails = {
+      overlappingShips: 0,
+      blockedRoutes: 0,
+      occupiedDocks: 0,
+      craneConflicts: 0,
+    };
+    this.recentCraneConflictTimer = 0;
+
+    // Tutorial progression (Level 1)
+    this.tutorialStep = levelConfig.isTutorial ? 1 : 0;
+    this.tutorialScheduledOnce = false;
+    this.tutorialCraneOnce = false;
+    this.tutorialCompletedOnce = false;
   }
 
   get isComplete() {
@@ -61,6 +78,14 @@ export class Harbor {
     }
 
     ship.assignBerth(berth);
+    if (this.level.isTutorial && !this.tutorialScheduledOnce) {
+      this.tutorialScheduledOnce = true;
+      this.tutorialStep = Math.max(this.tutorialStep, 2);
+      this.events.push({
+        type: 'TUTORIAL_FEEDBACK',
+        message: `Great scheduling! ${ship.name} is en route to ${berth.label}. Now assign Crane ${berth.crane.id}.`,
+      });
+    }
     return { ok: true };
   }
 
@@ -69,6 +94,7 @@ export class Harbor {
       return { ok: false, reason: 'Invalid crane or ship.' };
     }
     if (!crane.isAvailable() && crane.assignedShip !== ship) {
+      this.recentCraneConflictTimer = 4.0;
       return {
         ok: false,
         reason: `Crane ${crane.id} is busy with ${crane.assignedShip.name}.`,
@@ -81,12 +107,14 @@ export class Harbor {
       };
     }
     if (ship.assignedCrane && ship.assignedCrane !== crane) {
+      this.recentCraneConflictTimer = 4.0;
       return {
         ok: false,
         reason: `${ship.name} already has Crane ${ship.assignedCrane.id} assigned.`,
       };
     }
     if (!crane.canServiceBerth(ship.assignedBerth)) {
+      this.recentCraneConflictTimer = 4.0;
       return {
         ok: false,
         reason: `Working zone violation: Crane ${crane.id} only services ${crane.berth.label} (ship is at ${ship.destinationLabel}).`,
@@ -94,6 +122,14 @@ export class Harbor {
     }
 
     crane.assignShip(ship);
+    if (this.level.isTutorial && !this.tutorialCraneOnce) {
+      this.tutorialCraneOnce = true;
+      this.tutorialStep = Math.max(this.tutorialStep, 3);
+      this.events.push({
+        type: 'TUTORIAL_FEEDBACK',
+        message: `Crane ${crane.id} assigned! Watch the ${ship.operationType} operation reach 100%.`,
+      });
+    }
     return { ok: true };
   }
 
@@ -105,13 +141,23 @@ export class Harbor {
 
   update(dt, canvasWidth, canvasHeight) {
     this.events.length = 0;
-    this.shiftSeconds += dt;
+
+    // Congestion affects operating time (shift clock ticks faster under heavy congestion)
+    const timePressure = 1 + (this.congestionScore / 180);
+    this.shiftSeconds += dt * timePressure;
     this.updateLayout(canvasWidth, canvasHeight);
+
+    if (this.recentCraneConflictTimer > 0) {
+      this.recentCraneConflictTimer = Math.max(0, this.recentCraneConflictTimer - dt);
+    }
+
+    // Crane efficiency slows slightly under critical congestion
+    const craneDt = this.congestionLevel === 'CRITICAL' ? dt * 0.8 : dt;
 
     // 1. Update cranes & track placed cargo containers
     for (const berth of this.berths) {
       const prevPlaced = berth.crane.placedContainers;
-      berth.crane.update(dt);
+      berth.crane.update(craneDt);
       const deltaPlaced = berth.crane.placedContainers - prevPlaced;
       if (deltaPlaced > 0) {
         this.totalCargoUnloaded += deltaPlaced;
@@ -136,7 +182,7 @@ export class Harbor {
 
     // 3. Update ships (routes, patience timers, docking, cargo operations)
     for (const ship of this.ships) {
-      ship.update(dt, canvasWidth, canvasHeight, this.level.currentDrift, this.ships);
+      ship.update(craneDt, canvasWidth, canvasHeight, this.level.currentDrift, this.ships);
 
       if (ship.justCompletedCargo) {
         ship.justCompletedCargo = false;
@@ -151,16 +197,27 @@ export class Harbor {
           type: 'CARGO_COMPLETE',
           ship,
         });
+        if (this.level.isTutorial && !this.tutorialCompletedOnce) {
+          this.tutorialCompletedOnce = true;
+          this.tutorialStep = 4;
+          this.events.push({
+            type: 'TUTORIAL_FEEDBACK',
+            message: `Cargo task complete! Safe movement & scheduling confirmed. Clear remaining ships.`,
+          });
+        }
       }
 
       if (ship.state === SHIP_STATES.CLEARED) {
         this.shipsCleared += 1;
-        this.funds += ship.type.reward;
+        // Congestion severity reduces score/payout multiplier (down to 50% at 100% congestion)
+        const scoreMult = Math.max(0.5, 1 - this.congestionScore / 200);
+        const finalReward = Math.round(ship.type.reward * scoreMult);
+        this.funds += finalReward;
         this.reputation = Math.min(100, this.reputation + 2);
         this.events.push({
           type: 'SHIP_CLEARED',
           ship,
-          reward: ship.type.reward,
+          reward: finalReward,
         });
       } else if (ship.state === SHIP_STATES.FAILED) {
         this.shipsFailed += 1;
@@ -173,9 +230,10 @@ export class Harbor {
       }
     }
 
-    // 4. Update traffic collisions, near-misses, and alert timers
+    // 4. Update traffic collisions, near-misses, alert timers, and congestion severity
     this.#updateCollisionAlerts(dt);
     this.#checkTrafficCollisions();
+    this.#evaluateCongestion(dt);
 
     // 5. Prune finished ships
     this.ships = this.ships.filter(
@@ -210,8 +268,92 @@ export class Harbor {
         { x: holdX, y: holdY },
       ],
     });
+    if (this.level.isTutorial) {
+      ship.operationType = this.totalSpawned % 2 === 0 ? 'UNLOAD' : 'LOAD';
+    }
     this.ships.push(ship);
     this.totalSpawned += 1;
+  }
+
+  getTutorialPrompt() {
+    if (!this.level.isTutorial) return null;
+    switch (this.tutorialStep) {
+      case 1:
+        return 'TRAINING 1/4: Click an arriving ship (or Tab), then click an OPEN green berth to schedule docking.';
+      case 2:
+        return 'TRAINING 2/4: Good scheduling! Now click the berth’s crane (or press C) to assign cargo operations.';
+      case 3:
+        return 'TRAINING 3/4: Crane active! Complete the loading/unloading task and keep shipping lanes clear.';
+      default:
+        return 'TRAINING 4/4: Safe movement & scheduling confirmed! Clear all 4 ships to unlock Redtide Estuary.';
+    }
+  }
+
+  #evaluateCongestion(dt) {
+    let overlappingShips = 0;
+    for (let i = 0; i < this.ships.length; i++) {
+      const a = this.ships[i];
+      if (a.state === SHIP_STATES.UNLOADING) continue;
+      for (let j = i + 1; j < this.ships.length; j++) {
+        const b = this.ships[j];
+        if (b.state === SHIP_STATES.UNLOADING) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 34) {
+          overlappingShips += 1;
+        }
+      }
+    }
+
+    const blockedRoutes = this.ships.filter((s) => s.isHoldingShort).length;
+    const occupiedDocks = this.berths.filter((b) => !b.isAvailable()).length;
+    const unscheduledWaiting = this.ships.filter(
+      (s) => s.state === SHIP_STATES.WAITING
+    ).length;
+    const awaitingCrane = this.ships.filter(
+      (s) => s.state === SHIP_STATES.UNLOADING && !s.assignedCrane
+    ).length;
+    const craneConflicts =
+      awaitingCrane + (this.recentCraneConflictTimer > 0 ? 1 : 0);
+
+    this.congestionDetails = {
+      overlappingShips,
+      blockedRoutes,
+      occupiedDocks,
+      craneConflicts,
+    };
+
+    const dockRatio = this.berths.length > 0 ? occupiedDocks / this.berths.length : 0;
+    const rawScore =
+      overlappingShips * 28 +
+      blockedRoutes * 20 +
+      craneConflicts * 18 +
+      unscheduledWaiting * 12 +
+      (unscheduledWaiting > 0 ? dockRatio * 20 : 0);
+
+    this.congestionScore = Math.min(100, Math.round(rawScore));
+
+    const prevLevel = this.congestionLevel;
+    if (this.congestionScore >= 70) {
+      this.congestionLevel = 'CRITICAL';
+      this.reputation = Math.max(0, this.reputation - 2.6 * dt);
+    } else if (this.congestionScore >= 40) {
+      this.congestionLevel = 'HIGH';
+      this.reputation = Math.max(0, this.reputation - 1.1 * dt);
+    } else if (this.congestionScore >= 18) {
+      this.congestionLevel = 'MODERATE';
+    } else {
+      this.congestionLevel = 'CLEAR';
+    }
+
+    if (
+      (this.congestionLevel === 'HIGH' || this.congestionLevel === 'CRITICAL') &&
+      prevLevel !== this.congestionLevel
+    ) {
+      this.events.push({
+        type: 'CONGESTION_WARNING',
+        level: this.congestionLevel,
+        score: this.congestionScore,
+      });
+    }
   }
 
   #updateCollisionAlerts(dt) {

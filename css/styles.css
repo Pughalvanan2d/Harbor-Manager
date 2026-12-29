@@ -132,6 +132,34 @@ body {
   color: var(--text-muted);
 }
 
+/* Top Context Banners (Tutorial & Congestion Warning) */
+.top-banner {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 12;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.top-banner.tutorial {
+  background: rgba(2, 132, 199, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  color: #f0f9ff;
+}
+
+.top-banner.congestion {
+  top: 108px;
+  background: rgba(185, 28, 28, 0.9);
+  border: 1px solid rgba(252, 165, 165, 0.65);
+  color: #fef2f2;
+}
+
 /* Status Bar */
 .status-bar {
   position: absolute;
